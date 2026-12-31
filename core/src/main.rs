@@ -22,7 +22,7 @@ fn main() {
         Some("sentinel") => sentinel::run(rest),
         Some("version") => { println!("{}", env!("CARGO_PKG_VERSION")); 0 }
         _ => {
-            eprintln!("usage: bosun-core guard | repair ... | team ... | sentinel ... | version");
+            eprintln!("usage: zeno-core guard | repair ... | team ... | sentinel ... | version");
             2
         }
     });

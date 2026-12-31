@@ -1,18 +1,18 @@
 #!/bin/bash
-# The command of Bosun. Alone it opens the conversation.
-share=$HOME/.local/share/bosun kept=$HOME/.local/state/bosun/team
-show() { exec hyprctl -q dispatch "hl.dsp.event(\"bosun:panel:$1\")"; }
+# The command of Zeno Assistant. Alone it opens the conversation.
+share=$HOME/.local/share/zeno kept=$HOME/.local/state/zeno/team
+show() { exec hyprctl -q dispatch "hl.dsp.event(\"zeno:panel:$1\")"; }
 # What goes along with the next thing that is said.
 along() { mkdir -p "$kept" && printf %s "$1" >"$kept/attached.txt"; show assistant; }
 usage() {
   cat <<'END'
-usage: bosun [command]
+usage: zeno [command]
 
   (nothing)          opens the conversation
   ask text           opens it with the selected text
   ask screen         opens it with a piece of the screen that you pick with the mouse
   ask files PATH...  opens it about files or folders
-  ask input          opens it with what comes through the input: make 2>&1 | bosun ask input
+  ask input          opens it with what comes through the input: make 2>&1 | zeno ask input
   settings           accounts, connections, reach on this computer and what it looks after
   health, crashes    how the computer has been, and what crashed
   doctor             says what is missing, and how to get it
@@ -28,16 +28,16 @@ case ${1:-} in
       files) shift 2; for f; do realpath -s -- "$f"; done | head -40 >"$kept/files.txt"; [[ -s $kept/files.txt ]] && along files ;;
       input) tail -c 60000 | sed 's/\x1b\[[0-9;?]*[A-Za-z]//g; s/\x1b\][^\x07]*\x07//g' >"$kept/selection.txt"; [[ -s $kept/selection.txt ]] && along text ;;
       text) timeout 2 wl-paste -p -n -t text/plain 2>/dev/null | head -c 60000 >"$kept/selection.txt"; [[ -s $kept/selection.txt ]] && along text ;;
-      screen) "$share/bosun-core" team screen >/dev/null || exit 0; along image ;;
+      screen) "$share/zeno-core" team screen >/dev/null || exit 0; along image ;;
     esac
     show assistant ;;
   # Whether the bar came up with it, for the check after a change. With it out of the bar there is nothing to answer.
   check)
-    grep -q '"io.github.gabrielandre-math.bosun"' "$HOME/.config/omarchy/shell.json" 2>/dev/null || exit 0
-    for _ in 1 2 3 4 5 6; do [[ $(timeout 3 omarchy-shell bosun health 2>/dev/null) == ok ]] && exit 0; sleep 1; done
+    grep -q '"io.github.gabrielandre-math.zeno-assistant"' "$HOME/.config/omarchy/shell.json" 2>/dev/null || exit 0
+    for _ in 1 2 3 4 5 6; do [[ $(timeout 3 omarchy-shell zeno health 2>/dev/null) == ok ]] && exit 0; sleep 1; done
     exit 1 ;;
   doctor | uninstall) what=$1; shift; exec "$share/$what" "$@" ;;
-  version) exec "$share/bosun-core" version ;;
+  version) exec "$share/zeno-core" version ;;
   -h | --help | help) usage ;;
   *) usage >&2; exit 2 ;;
 esac

@@ -7,7 +7,7 @@ import "."
 // works or has something to tell. Before the installer ran, it is the button that opens it.
 BarWidget {
   id: root
-  moduleName: "io.github.gabrielandre-math.bosun"
+  moduleName: "io.github.gabrielandre-math.zeno-assistant"
   readonly property var screen: QsWindow.window ? QsWindow.window.screen : null
   readonly property string screenName: screen ? screen.name : ""
   readonly property string installer: decodeURIComponent(String(Qt.resolvedUrl("../install")).replace(/^file:\/\//, ""))

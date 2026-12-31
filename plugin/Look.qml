@@ -11,7 +11,7 @@ QtObject {
   readonly property var defaults: ({ glass: 0.5, accent: "", calm: false, speed: 1, light: true, apps: 12, clock: true, status: true, load: true, desk: true, aide: true, deskAide: true, aideFold: true, deskFiles: true, deskSort: "", hide: false, menubar: true, tiles: true, wrap: "need", suit: true, dock: 1, swell: true, colors: "auto", rotate: 30, paperBehind: false, auto: false, lang: "", font: "omarchy", corner: "tl", sounds: false, repairAgent: "off", search: "https://www.google.com/search?q=", power: "auto" })
   property var prefs: defaults
   readonly property FileView prefsFile: FileView {
-    path: Quickshell.env("BOSUN_SETTINGS") || Quickshell.env("HOME") + "/.config/omarchy/bosun/settings.json"
+    path: Quickshell.env("ZENO_SETTINGS") || Quickshell.env("HOME") + "/.config/omarchy/zeno/settings.json"
     watchChanges: true; printErrors: false; blockLoading: true; atomicWrites: true
     onFileChanged: reload()
     onLoaded: { try { look.prefs = Object.assign({}, look.defaults, JSON.parse(text())) } catch (e) { look.prefs = look.defaults } }
@@ -23,15 +23,15 @@ QtObject {
     prefsFile.setText(JSON.stringify(n, null, 1) + "\n")
   }
 
-  // How much the islands may ask of this computer: full, light or low, as `bosun level` settled it.
+  // How much the islands may ask of this computer: full, light or low, as `zeno level` settled it.
   property string level: "full"
   readonly property FileView levelFile: FileView {
-    path: Quickshell.env("HOME") + "/.local/state/bosun/level"; watchChanges: true; printErrors: false; blockLoading: true
+    path: Quickshell.env("HOME") + "/.local/state/zeno/level"; watchChanges: true; printErrors: false; blockLoading: true
     onFileChanged: reload()
     onLoaded: look.level = text().trim() || "full"
   }
 
-  // What the theme in use asks for (bosun.json in its folder); a change made in the settings wins while it is on.
+  // What the theme in use asks for (zeno.json in its folder); a change made in the settings wins while it is on.
   readonly property string current: Quickshell.env("HOME") + "/.local/state/omarchy/current"
   property var hints: ({})
   property string paper: ""
@@ -44,7 +44,7 @@ QtObject {
   }
   readonly property Process lookProc: Process {
     running: true
-    command: ["bash", "-c", "cd \"$1\" && f=$(readlink -f background); case $f in */loops/*) n=${f##*/}; for e in jpg jpeg png webp; do [ -f \"${f%/loops/*}/${n%.*}.$e\" ] && f=${f%/loops/*}/${n%.*}.$e; done;; esac; echo \"$f\"; cat theme.name; echo; cat theme/bosun.json 2>/dev/null || echo '{}'", "bash", look.current]
+    command: ["bash", "-c", "cd \"$1\" && f=$(readlink -f background); case $f in */loops/*) n=${f##*/}; for e in jpg jpeg png webp; do [ -f \"${f%/loops/*}/${n%.*}.$e\" ] && f=${f%/loops/*}/${n%.*}.$e; done;; esac; echo \"$f\"; cat theme.name; echo; cat theme/zeno.json 2>/dev/null || echo '{}'", "bash", look.current]
     stdout: StdioCollector { onStreamFinished: {
       var at = text.indexOf("{"), head = text.slice(0, at).trim().split("\n")
       look.paper = head[0] ? "file://" + head[0] : ""

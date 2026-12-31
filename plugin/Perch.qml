@@ -17,7 +17,7 @@ PanelWindow {
   // In steps: every new size is a new set of buffers, and a card that grows would ask for one on each frame.
   implicitHeight: Math.ceil((card.height + 72) / 160) * 160
   exclusiveZone: 0
-  WlrLayershell.namespace: "bosun-desk"
+  WlrLayershell.namespace: "zeno-desk"
   WlrLayershell.layer: WlrLayer.Bottom
   WlrLayershell.keyboardFocus: WlrKeyboardFocus.None
   mask: Region { item: card }

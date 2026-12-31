@@ -1,5 +1,5 @@
 #!/bin/bash
-# Installs Bosun for the person who runs it. Asks before it changes anything, keeps a copy of what was there, and can be run again.
+# Installs Zeno Assistant for the person who runs it. Asks before it changes anything, keeps a copy of what was there, and can be run again.
 here=$(cd "$(dirname "$(readlink -f "$0")")" && pwd)
 . "$here/setup/lib.sh" || exit 1
 
@@ -72,7 +72,7 @@ say "  $(short "$config/omarchy/shell.json")  the mark in the bar, put there by 
 say "The rest goes to folders of its own: $(short "$own"), $(short "$share"), $(short "$state") and $(short "$plugins/$id")"
 say "Rust downloads the libraries listed in core/Cargo.lock from crates.io."
 say "No account works until you turn the assistant on and pick who works for it. It uses the agents already signed in to Omarchy."
-say "To undo everything: bosun uninstall"
+say "To undo everything: zeno uninstall"
 [[ -n $dry ]] && exit
 echo
 ask "Install?" || die "Nothing was changed."
@@ -120,11 +120,11 @@ if running; then
   hyprctl reload >/dev/null
   errors=$(hyprctl configerrors 2>/dev/null | grep -i "$name")
   [[ -n $errors ]] && warn "Hyprland found something wrong: $errors"
-  timeout 5 omarchy-shell -q bosun wake 2>/dev/null
+  timeout 5 omarchy-shell -q zeno wake 2>/dev/null
 else
   say "There is no Hyprland session here. After you log in: omarchy bar put $id"
 fi
 
 head_ "Done"
 say "A click on the mark in the bar opens the settings, where you turn the assistant on and pick the accounts."
-say "Then SUPER + U talks to it. Everything else: bosun --help"
+say "Then SUPER + U talks to it. Everything else: zeno --help"

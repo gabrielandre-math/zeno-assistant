@@ -22,7 +22,7 @@ const MB: f64 = 1048576.0;
 const ENOUGH: usize = 5;
 
 fn base() -> PathBuf {
-    PathBuf::from(home()).join(".local/state/bosun/history")
+    PathBuf::from(home()).join(".local/state/zeno/history")
 }
 fn file(name: &str) -> PathBuf {
     base().join(name)
@@ -289,7 +289,7 @@ fn updated() -> i64 {
     out(&["date", "-d", l.trim_start_matches('[').split(']').next().unwrap_or(""), "+%s"]).trim().parse().unwrap_or(0)
 }
 fn boots() -> Vec<f64> {
-    guard::list_at(&PathBuf::from(home()).join(".local/state/bosun/sentinel/starts.json")).iter().filter_map(|b| b["took"].as_f64()).collect()
+    guard::list_at(&PathBuf::from(home()).join(".local/state/zeno/sentinel/starts.json")).iter().filter_map(|b| b["took"].as_f64()).collect()
 }
 
 pub struct Shape { pub score: i64, pub found: Vec<Value> }
@@ -384,7 +384,7 @@ fn mended(a: &Value) -> bool {
 }
 /// What was put right in the last month, whoever did it.
 fn done() -> Vec<Value> {
-    let state = PathBuf::from(home()).join(".local/state/bosun");
+    let state = PathBuf::from(home()).join(".local/state/zeno");
     let recent = |a: &Value| now() - a["at"].as_i64().unwrap_or(0) < 30 * 86400;
     let mut all: Vec<Value> = guard::list_at(&file("done.json"));
     all.extend(guard::list_at(&state.join("team/list.json")).into_iter().filter(|j| j["state"] == "done" && j["auto"] == true).map(|j| json!({ "at": j["at"], "title": j["title"], "body": j["cause"] })));

@@ -104,10 +104,10 @@ Column {
 
   // ---- doing. The command runs in the terminal of Omarchy's menu, and says here when it is over.
   property string busy: ""
-  readonly property string told: kept + "/bosun/agents"
+  readonly property string told: kept + "/zeno/agents"
   function terminal(id, command) {
     busy = id; before = terminals; patience.restart()
-    Quickshell.execDetached(["omarchy-launch-floating-terminal-with-presentation", "{ " + command + "; }; code=$?; mkdir -p " + kept + "/bosun; date +%s%N > " + told + "; ( exit $code )"])
+    Quickshell.execDetached(["omarchy-launch-floating-terminal-with-presentation", "{ " + command + "; }; code=$?; mkdir -p " + kept + "/zeno; date +%s%N > " + told + "; ( exit $code )"])
   }
   function over() { if (busy === "") return; busy = ""; page.look() }
   FileView { path: page.told; watchChanges: true; printErrors: false; onFileChanged: { reload(); page.over() } }
@@ -149,12 +149,12 @@ Column {
   function whoFor(duty) { var k = owner(duty), c = cards.find(function(c) { return c.key === k }); return k === "assistant" ? { title: Services.conf.name || t("as.name"), name: "", plan: "" } : c && !called(k) ? c : null }
   // The notices come from the same service that opens programs again after a crash.
   property bool guarded: true
-  FileView { path: page.home + "/.config/systemd/user/omarchy-crash-watch.service.d/bosun.conf"; printErrors: false; onLoaded: page.guarded = true; onLoadFailed: page.guarded = false }
+  FileView { path: page.home + "/.config/systemd/user/omarchy-crash-watch.service.d/zeno.conf"; printErrors: false; onLoaded: page.guarded = true; onLoadFailed: page.guarded = false }
   property var hushed: []
-  FileView { path: page.kept + "/bosun/sentinel/muted.json"; watchChanges: true; printErrors: false; onFileChanged: reload(); onLoaded: { try { page.hushed = JSON.parse(text()) } catch (e) { page.hushed = [] } } }
+  FileView { path: page.kept + "/zeno/sentinel/muted.json"; watchChanges: true; printErrors: false; onFileChanged: reload(); onLoaded: { try { page.hushed = JSON.parse(text()) } catch (e) { page.hushed = [] } } }
   property var last: null
   FileView {
-    path: page.kept + "/bosun/crashes.json"
+    path: page.kept + "/zeno/crashes.json"
     watchChanges: true; printErrors: false
     onFileChanged: reload()
     onLoaded: {
@@ -285,7 +285,7 @@ Column {
     Row {
       id: more
       anchors.right: parent.right; anchors.rightMargin: 12; anchors.verticalCenter: parent.verticalCenter; spacing: 6
-      Repeater { model: page.linked.filter(function(a) { return page.able.indexOf(a.id) >= 0 }); Pieces.Button { required property var modelData; enabled: page.busy === ""; opacity: enabled ? 1 : 0.5; text: modelData.name; onClicked: page.terminal("+" + modelData.id, page.home + "/.local/share/bosun/bosun-core team account " + modelData.id) } }
+      Repeater { model: page.linked.filter(function(a) { return page.able.indexOf(a.id) >= 0 }); Pieces.Button { required property var modelData; enabled: page.busy === ""; opacity: enabled ? 1 : 0.5; text: modelData.name; onClicked: page.terminal("+" + modelData.id, page.home + "/.local/share/zeno/zeno-core team account " + modelData.id) } }
     }
   }
 
@@ -334,7 +334,7 @@ Column {
     Flow {
       visible: page.hushed.length > 0; width: parent.width; spacing: 8
       Pieces.Plain { height: 30; text: page.t("hushed") }
-      Repeater { model: page.hushed.length; Pieces.Button { required property int index; readonly property var one: page.hushed[index] || ({ name: "", duty: "", key: "" }); height: 30; text: page.t("listen").replace("%1", one.name); onClicked: Quickshell.execDetached([page.home + "/.local/share/bosun/bosun-core", "sentinel", "listen", one.duty, one.key]) } }
+      Repeater { model: page.hushed.length; Pieces.Button { required property int index; readonly property var one: page.hushed[index] || ({ name: "", duty: "", key: "" }); height: 30; text: page.t("listen").replace("%1", one.name); onClicked: Quickshell.execDetached([page.home + "/.local/share/zeno/zeno-core", "sentinel", "listen", one.duty, one.key]) } }
     }
     Rectangle { width: parent.width; height: 1; color: Look.line }
     Item {

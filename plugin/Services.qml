@@ -6,7 +6,7 @@ import Quickshell.Io
 // What the assistant can be connected to, and what its accounts are connected to now.
 QtObject {
   id: services
-  readonly property string state: (Quickshell.env("XDG_STATE_HOME") || Quickshell.env("HOME") + "/.local/state") + "/bosun/assistant/"
+  readonly property string state: (Quickshell.env("XDG_STATE_HOME") || Quickshell.env("HOME") + "/.local/state") + "/zeno/assistant/"
   property var shelf: ({ links: [] })
   property var links: []
   property var notes: []
@@ -57,7 +57,7 @@ QtObject {
   property var past: ({ score: -1, found: null, heat: [], read: 0 })
   function recall() { if (Date.now() - past.read > 540000 && !recalling.running) recalling.running = true }
   readonly property Process recalling: Process {
-    command: [Quickshell.env("HOME") + "/.local/share/bosun/bosun-core", "sentinel", "history"]
+    command: [Quickshell.env("HOME") + "/.local/share/zeno/zeno-core", "sentinel", "history"]
     stdout: StdioCollector { onStreamFinished: { try { var d = JSON.parse(text); services.past = { score: d.score, found: d.found[0] || null, heat: d.day.map(function(o) { return o.heat ? o.heat[0] : 0 }).filter(Boolean), read: Date.now() } } catch (e) {} } }
   }
 
@@ -117,13 +117,13 @@ QtObject {
     }
   }
   function run(args) {
-    var c = [Quickshell.env("HOME") + "/.local/share/bosun/bosun-core", "team"].concat(args)
+    var c = [Quickshell.env("HOME") + "/.local/share/zeno/zeno-core", "team"].concat(args)
     wrong = false
     if (doing.running) { turn = turn.concat([c]); return }
     doing.command = c; doing.running = true
   }
   // The connector opens its own window, where the person signs in.
-  function enter(id) { Quickshell.execDetached([Quickshell.env("HOME") + "/.local/share/bosun/bosun-core", "team", "assistant", "connect", "local", id]) }
+  function enter(id) { Quickshell.execDetached([Quickshell.env("HOME") + "/.local/share/zeno/zeno-core", "team", "assistant", "connect", "local", id]) }
   function send(text, words, picture, files) {
     text = text.trim()
     if (!text && !picture) return

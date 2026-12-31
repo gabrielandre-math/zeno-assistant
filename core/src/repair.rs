@@ -16,13 +16,13 @@ const SAME: u64 = 2;
 /// What the agent may write to. All of it is copied before it starts.
 const ROOTS: [&str; 15] = [
     ".config/hypr", ".config/omarchy", ".config/kitty", ".config/foot", ".config/uwsm", ".config/environment.d", ".config/systemd/user", ".config/xdg-desktop-portal",
-    ".config/quickshell", ".config/gtk-3.0", ".config/gtk-4.0", ".config/mpv", ".config/fontconfig", ".local/share/bosun", ".local/bin",
+    ".config/quickshell", ".config/gtk-3.0", ".config/gtk-4.0", ".config/mpv", ".config/fontconfig", ".local/share/zeno", ".local/bin",
 ];
 /// Folders with any of these belong to a browser or a keyring, and stay out of reach.
 const SECRET: [&str; 7] = ["Login Data", "Cookies", "cookies.sqlite", "key4.db", "Local State", "keyrings", "id_ed25519"];
 
 fn base() -> PathBuf {
-    PathBuf::from(home()).join(".local/state/bosun/repairs")
+    PathBuf::from(home()).join(".local/state/zeno/repairs")
 }
 pub(crate) fn now() -> i64 {
     SystemTime::now().duration_since(UNIX_EPOCH).map_or(0, |d| d.as_secs() as i64)
@@ -34,7 +34,7 @@ pub(crate) fn load(p: &Path) -> Value {
     std::fs::read(p).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or(Value::Null)
 }
 pub(crate) fn prefs() -> Value {
-    load(&PathBuf::from(home()).join(".config/omarchy/bosun/settings.json"))
+    load(&PathBuf::from(home()).join(".config/omarchy/zeno/settings.json"))
 }
 
 /// Who repairs: whoever was picked in Settings. Without being asked, only someone who works alone.
@@ -78,7 +78,7 @@ fn mark(job: &Value) -> String {
 fn start() -> bool {
     let Some(me) = crate::util::me() else { return false };
     let mut c = Command::new("systemd-run");
-    c.args(["--user", "--quiet", "--collect", "--unit=bosun-repair", "-p", "Nice=19", "-p", "CPUWeight=idle", "-p", "IOWeight=10", "-p", "MemoryHigh=4G", "-p", "RuntimeMaxSec=7200", "-p", "KillMode=control-group"]);
+    c.args(["--user", "--quiet", "--collect", "--unit=zeno-repair", "-p", "Nice=19", "-p", "CPUWeight=idle", "-p", "IOWeight=10", "-p", "MemoryHigh=4G", "-p", "RuntimeMaxSec=7200", "-p", "KillMode=control-group"]);
     c.arg("--setenv").arg(format!("PATH={}", std::env::var("PATH").unwrap_or_default()));
     c.arg(me).args(["repair", "queue"]);
     // Already at work: it takes this one when it finishes the other.
@@ -291,13 +291,13 @@ const SHAPE: &str = r#"{"type":"object","additionalProperties":false,"required":
 /// One at a time touches the settings, whoever they are: the others wait here until the file is let go of.
 pub(crate) fn hold() -> Option<std::fs::File> {
     use std::os::fd::AsRawFd;
-    let f = std::fs::File::create(PathBuf::from(home()).join(".local/state/bosun/writing.lock")).ok()?;
+    let f = std::fs::File::create(PathBuf::from(home()).join(".local/state/zeno/writing.lock")).ok()?;
     (unsafe { libc::flock(f.as_raw_fd(), libc::LOCK_EX) } == 0).then_some(f)
 }
 /// Whether some task is changing the settings right now.
 pub(crate) fn held() -> bool {
     use std::os::fd::AsRawFd;
-    std::fs::File::create(PathBuf::from(home()).join(".local/state/bosun/writing.lock")).is_ok_and(|f| unsafe { libc::flock(f.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } != 0)
+    std::fs::File::create(PathBuf::from(home()).join(".local/state/zeno/writing.lock")).is_ok_and(|f| unsafe { libc::flock(f.as_raw_fd(), libc::LOCK_EX | libc::LOCK_NB) } != 0)
 }
 
 /// How a task is to be done: the shape of the answer, how much is allowed ("write" changes files, "look" sees the system and
@@ -487,7 +487,7 @@ pub(crate) fn mistakes(dir: &Path, old: &[(PathBuf, PathBuf)]) -> Option<BTreeSe
 
 pub(crate) struct Health { pub shell: bool }
 fn islands_ok() -> bool {
-    let me = PathBuf::from(home()).join(".local/bin/bosun");
+    let me = PathBuf::from(home()).join(".local/bin/zeno");
     !me.exists() || capture(Command::new(me).arg("check"), Duration::from_secs(20)).is_some_and(|r| r.0)
 }
 pub(crate) fn health() -> Health {
@@ -509,7 +509,7 @@ pub(crate) fn settle(dir: &Path, files: &[PathBuf], was: &Health) -> Result<(), 
     if any(".config/systemd/user") {
         out(&["systemctl", "--user", "daemon-reload"]);
     }
-    if any(".config/hypr") || any(".config/omarchy/bosun") {
+    if any(".config/hypr") || any(".config/omarchy/zeno") {
         let old: Vec<_> = files.iter().filter_map(|f| Some((dir.join("before").join(f.strip_prefix(&h).ok()?), f.clone()))).filter(|(k, f)| k.exists() && f.exists()).collect();
         if let (Some(before), Some(after)) = (mistakes(dir, &old), mistakes(dir, &[])) && let Some(new) = after.difference(&before).next() {
             return Err(cut(new, 300));
@@ -577,7 +577,7 @@ fn repair(job: &Value) {
     let fix = json!({ "id": name, "state": state, "agent": id, "name": by, "cause": text(&v, "cause"), "did": text(&v, "did"), "certainty": text(&v, "certainty"), "files": paths, "command": text(&v, "command"), "why": text(&v, "why"), "details": text(&v, "details"), "at": now() });
     let _ = save(&dir.join("report.json"), serde_json::to_string_pretty(&fix).unwrap_or_default().as_bytes(), ".new");
     guard::note(&pid, fix.clone());
-    let see = vec![w.get("r.see").to_string(), format!("{}/.local/bin/bosun", home()), "crashes".into()];
+    let see = vec![w.get("r.see").to_string(), format!("{}/.local/bin/zeno", home()), "crashes".into()];
     let me = crate::util::me().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default();
     let mut acts = vec![see];
     if state == "fixed" { acts.push(vec![w.get("r.undo").into(), me.clone(), "repair".into(), "undo".into(), name.clone()]); }

@@ -1,7 +1,7 @@
 {
   "schemaVersion": 1,
-  "id": "io.github.gabrielandre-math.bosun",
-  "name": "Bosun",
+  "id": "io.github.gabrielandre-math.zeno-assistant",
+  "name": "Zeno Assistant",
   "version": "0.1.0",
   "author": "Gabriel Andre",
   "license": "MIT",
@@ -9,7 +9,7 @@
   "kinds": ["bar-widget"],
   "entryPoints": { "barWidget": "plugin/BarWidget.qml" },
   "barWidget": {
-    "displayName": "Bosun",
+    "displayName": "Zeno Assistant",
     "description": "The mark of the assistant. A click talks to it",
     "category": "Productivity",
     "allowMultiple": false,

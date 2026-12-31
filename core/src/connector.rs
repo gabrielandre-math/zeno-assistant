@@ -16,7 +16,7 @@ pub const LOCAL: &str = "local";
 pub fn list(v: &Value) -> Vec<String> { v.as_array().into_iter().flatten().filter_map(|x| x.as_str().map(String::from)).collect() }
 /// Every one there is, with what a connection needs to be shown and asked.
 pub fn all() -> Vec<Value> {
-    let mut all: Vec<Value> = std::fs::read_dir(PathBuf::from(home()).join(".config/omarchy/bosun/connectors")).into_iter().flatten().flatten().filter_map(|d| {
+    let mut all: Vec<Value> = std::fs::read_dir(PathBuf::from(home()).join(".config/omarchy/zeno/connectors")).into_iter().flatten().flatten().filter_map(|d| {
         let mut v = load(&d.path().join("connector.json"));
         if !v["name"].is_string() || list(&v["run"]).is_empty() { return None; }
         let id: String = d.file_name().to_string_lossy().chars().map(|c| if c.is_ascii_alphanumeric() { c.to_ascii_lowercase() } else { '-' }).collect();

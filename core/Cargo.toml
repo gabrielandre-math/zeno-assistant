@@ -1,11 +1,11 @@
 [package]
-name = "bosun-core"
+name = "zeno-core"
 version = "0.1.0"
 edition = "2024"
 rust-version = "1.88"
-description = "The program behind Bosun: it asks the accounts, keeps the record of the computer and watches over it."
+description = "The program behind Zeno Assistant: it asks the accounts, keeps the record of the computer and watches over it."
 license = "MIT"
-repository = "https://github.com/gabrielandre-math/bosun"
+repository = "https://github.com/gabrielandre-math/zeno-assistant"
 publish = false
 
 [dependencies]

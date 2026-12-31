@@ -1,5 +1,5 @@
 #!/bin/bash
-# Says how Bosun is on this computer, what is missing and how to get it. Changes nothing and sends nothing.
+# Says how Zeno Assistant is on this computer, what is missing and how to get it. Changes nothing and sends nothing.
 here=$(cd "$(dirname "$(readlink -f "$0")")" && pwd)
 . "$here/setup/lib.sh" || exit 1
 bad=0
@@ -20,7 +20,7 @@ new=$(jq -r .version "$plugins/$id/manifest.json" 2>/dev/null)
 if [[ $(cat "$kept/watch" 2>/dev/null) == y ]]; then
   [[ -s $config/systemd/user/omarchy-crash-watch.service.d/$name.conf ]] && good "looks after the computer" || wrong "the watcher is not set. Run ./install again"
 fi
-jq -e '.assistant.on == true and (.assistant.hands | length > 0)' "$own/settings.json" >/dev/null 2>&1 && good "the assistant is on" || miss "The assistant is off. Turn it on with: bosun settings" note
+jq -e '.assistant.on == true and (.assistant.hands | length > 0)' "$own/settings.json" >/dev/null 2>&1 && good "the assistant is on" || miss "The assistant is off. Turn it on with: zeno settings" note
 while IFS='|' read -r tool package what; do
   has "$tool" || miss "$tool: $what. omarchy-pkg-add $package"
 done <<'END'

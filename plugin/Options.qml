@@ -13,7 +13,7 @@ Stage {
   focusItem: keys
   // What the pages ask of the window they live in.
   readonly property string home: Quickshell.env("HOME")
-  readonly property string bin: home + "/.local/share/bosun"
+  readonly property string bin: home + "/.local/share/zeno"
   function t(k) { return Store.t("t." + k) }
   function says(k) { return Store.t(k) }
 

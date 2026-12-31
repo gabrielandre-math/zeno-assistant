@@ -22,7 +22,7 @@ const SAME: usize = 2;
 const ENOUGH: f64 = 0.8;
 
 pub fn base() -> PathBuf {
-    PathBuf::from(home()).join(".local/state/bosun/team")
+    PathBuf::from(home()).join(".local/state/zeno/team")
 }
 pub fn list() -> PathBuf {
     base().join("list.json")
@@ -34,7 +34,7 @@ pub fn list() -> PathBuf {
 pub fn book() -> &'static Value {
     static BOOK: std::sync::OnceLock<Value> = std::sync::OnceLock::new();
     BOOK.get_or_init(|| {
-        let here = std::env::var_os("BOSUN_APPS").map(PathBuf::from).or_else(|| Some(me()?.parent()?.to_path_buf())).unwrap_or_default();
+        let here = std::env::var_os("ZENO_APPS").map(PathBuf::from).or_else(|| Some(me()?.parent()?.to_path_buf())).unwrap_or_default();
         load(&here.join("agents.json"))
     })
 }
@@ -202,7 +202,7 @@ pub fn give(m: &Member, mut job: Value, auto: bool) -> Option<String> {
 }
 
 fn unit(m: &Member) -> String {
-    format!("bosun-team-{}", m.plain())
+    format!("zeno-team-{}", m.plain())
 }
 /// One worker for each account, so that they work side by side and each does one thing at a time.
 fn start(m: &Member) -> bool {
@@ -268,7 +268,7 @@ fn units(system: bool) -> String {
     let mut c = vec!["systemctl"];
     if !system { c.push("--user"); }
     c.extend(["list-units", "--state=failed", "--plain", "--no-legend", "--no-pager"]);
-    out(&c).lines().filter(|l| !l.starts_with("bosun-team") && !l.contains("[systemd-run]")).map(|l| l.trim().to_string()).collect::<Vec<_>>().join("\n")
+    out(&c).lines().filter(|l| !l.starts_with("zeno-team") && !l.contains("[systemd-run]")).map(|l| l.trim().to_string()).collect::<Vec<_>>().join("\n")
 }
 fn folder(at: &Path) -> String {
     let mut all: Vec<(u64, String)> = std::fs::read_dir(at).into_iter().flatten().flatten().filter_map(|e| {
@@ -340,7 +340,7 @@ fn facts(job: &Value) -> String {
         }
         "health" => {
             part("sensors", out(&["sensors"]));
-            part("the settings of the assistant (bosun/settings.json)", cut(&crate::repair::prefs().to_string(), 6000));
+            part("the settings of the assistant (zeno/settings.json)", cut(&crate::repair::prefs().to_string(), 6000));
         }
         "boot" => {
             part("times", out(&["systemd-analyze"]));
@@ -456,7 +456,7 @@ fn title_of(w: &Words, job: &Value) -> String {
     if t.is_empty() { w.get(&format!("e.{}", text(job, "kind"))).to_string() } else { t }
 }
 fn see(w: &Words, id: &str) -> Vec<String> {
-    vec![w.get("r.see").into(), format!("{}/.local/bin/bosun", home()), "agents".into(), id.into()]
+    vec![w.get("r.see").into(), format!("{}/.local/bin/zeno", home()), "agents".into(), id.into()]
 }
 fn mine(w: &Words, word: &str, args: &[&str]) -> Vec<String> {
     let mut a = vec![w.get(word).to_string(), me().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default()];
@@ -919,7 +919,7 @@ mod tests {
     }
     #[test]
     fn moves_stay_in_the_folder() {
-        let d = std::env::temp_dir().join(format!("bosun-team-{}", std::process::id()));
+        let d = std::env::temp_dir().join(format!("zeno-team-{}", std::process::id()));
         std::fs::create_dir_all(d.join("Docs")).unwrap();
         for f in ["a.pdf", "b.pdf", "Docs/c.pdf"] { std::fs::write(d.join(f), f).unwrap(); }
         let ask = json!([{"from":"a.pdf","to":"Docs/a.pdf"},{"from":"b.pdf","to":"../b.pdf"},{"from":"/etc/passwd","to":"x"},{"from":"b.pdf","to":"Docs/c.pdf"},{"from":"b.pdf","to":"Notes/2026/"},{"from":"nothing","to":"y"},{"from":"Docs","to":"Docs/Docs"}]);

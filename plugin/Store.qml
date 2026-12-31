@@ -20,7 +20,7 @@ Scope {
 
   // The installer writes its version here when all is in place. Before that the bar shows a button that opens it.
   property bool ready: false
-  FileView { id: installed; path: store.home + "/.local/state/bosun/install/version"; watchChanges: true; printErrors: false; onFileChanged: reload(); onLoaded: store.ready = text().trim() !== ""; onLoadFailed: store.ready = false }
+  FileView { id: installed; path: store.home + "/.local/state/zeno/install/version"; watchChanges: true; printErrors: false; onFileChanged: reload(); onLoaded: store.ready = text().trim() !== ""; onLoadFailed: store.ready = false }
 
   // ---- where the bar is, told by the widget in it
   property string edge: "top"
@@ -39,7 +39,7 @@ Scope {
   readonly property string here: Hyprland.focusedMonitor ? Hyprland.focusedMonitor.name : homeScreen
   function open(panel) { if (panel === "assistant") sit(marks[here]); panelRequested(panel === "assistant" && !Services.on ? "settings" : panel, here) }
   IpcHandler {
-    target: "bosun"
+    target: "zeno"
     function open(panel: string): void { store.open(panel) }
     function health(): string { return store.standing > 0 ? "ok" : "" }
     function wake(): void { installed.reload() }
@@ -48,7 +48,7 @@ Scope {
     target: Hyprland
     function onRawEvent(e) {
       if (e.name === "openwindow") { var on = Hyprland.monitors.values.find(function(m) { return m.activeWorkspace && m.activeWorkspace.name === e.data.split(",")[1] }); if (on) store.windowCame(on.name) }
-      if (e.name !== "custom" || e.data.indexOf("bosun:") !== 0) return
+      if (e.name !== "custom" || e.data.indexOf("zeno:") !== 0) return
       var p = e.data.split(":")
       if (p[1] === "panel") store.open(p[2])
       else if (p[1] === "notice") store.told(p[2], store.here)

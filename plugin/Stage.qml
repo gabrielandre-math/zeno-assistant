@@ -35,7 +35,7 @@ PanelWindow {
   color: "transparent"
   exclusionMode: ExclusionMode.Ignore
   anchors { top: true; bottom: true; left: true; right: true }
-  WlrLayershell.namespace: "bosun"
+  WlrLayershell.namespace: "zeno"
   WlrLayershell.layer: WlrLayer.Overlay
   WlrLayershell.keyboardFocus: !open ? WlrKeyboardFocus.None : primed ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.Exclusive
   onOpenChanged: if (!open) away = false; else { if (brought) { away = true; grow.jump(1) } primed = false; prime.restart(); tall.jump(cardHeight); wide.jump(cardWidth); Qt.callLater(function() { if (stage.open && stage.focusItem) stage.focusItem.forceActiveFocus() }) }

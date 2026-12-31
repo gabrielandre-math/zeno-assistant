@@ -19,7 +19,7 @@ const GLYPHS: [(&str, &str); 9] = [("health", "\u{f05f6}"), ("memory", "\u{f035b
 const QUIET: i64 = 6 * 3600;
 
 fn base() -> PathBuf {
-    PathBuf::from(home()).join(".local/state/bosun/sentinel")
+    PathBuf::from(home()).join(".local/state/zeno/sentinel")
 }
 fn file(name: &str) -> PathBuf {
     base().join(format!("{name}.json"))
@@ -223,7 +223,7 @@ impl Watch {
         let short = free < total * 0.15 || pressure() > 10.0;
         let mut heavy: Vec<(f64, String)> = Vec::new();
         for (unit, g) in &all {
-            if unit.starts_with("bosun-") { continue; }
+            if unit.starts_with("zeno-") { continue; }
             let t = Instant::now();
             let used = field(&g.join("cpu.stat"), "usage_usec") / 1e6;
             let shown = s.seen.contains(unit);
@@ -422,7 +422,7 @@ pub fn fell(e: &Entry) {
     let get = |k: &str| e.get(k).map_or("", String::as_str);
     let system = get("USER_UNIT").is_empty();
     let unit = if system { get("UNIT") } else { get("USER_UNIT") };
-    if !unit.ends_with(".service") || ["app-", "run-", "bosun-", "user@"].iter().any(|p| unit.starts_with(p)) || ["core-dump", "oom-kill"].contains(&get("UNIT_RESULT")) || e.contains_key("LATE") { return; }
+    if !unit.ends_with(".service") || ["app-", "run-", "zeno-", "user@"].iter().any(|p| unit.starts_with(p)) || ["core-dump", "oom-kill"].contains(&get("UNIT_RESULT")) || e.contains_key("LATE") { return; }
     std::thread::sleep(Duration::from_secs(20));
     let ask = |a: &[&str]| { let mut c = vec!["systemctl"]; if !system { c.push("--user"); } c.extend(a); out(&c) };
     if ask(&["is-failed", "--", unit]) != "failed" || ask(&["is-system-running"]) == "stopping" { return; }

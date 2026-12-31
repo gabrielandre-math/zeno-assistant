@@ -1,5 +1,5 @@
 # What install, uninstall and doctor share. Loaded by them, never run by itself.
-name=bosun title=Bosun id=io.github.gabrielandre-math.bosun
+name=zeno title="Zeno Assistant" id=io.github.gabrielandre-math.zeno-assistant
 omarchy=${OMARCHY_PATH:-/usr/share/omarchy}
 config=$HOME/.config
 own=$config/omarchy/$name                 # settings and the Hyprland files

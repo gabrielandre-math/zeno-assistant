@@ -9,7 +9,7 @@ Column {
   id: root
   required property var page
   readonly property var conf: Services.conf
-  readonly property string tool: page.home + "/.local/share/bosun/bosun-core"
+  readonly property string tool: page.home + "/.local/share/zeno/zeno-core"
   spacing: 6
   function t(k) { return page.t("as." + k) }
 

@@ -27,7 +27,7 @@ Flickable {
   onOnChanged: if (on) reading.running = true
   Component.onCompleted: if (on) reading.running = true
   Timer { interval: 300000; repeat: true; running: page.on; onTriggered: reading.running = true }
-  Process { id: reading; command: [page.app.bin + "/bosun-core", "sentinel", "history"]; stdout: StdioCollector { onStreamFinished: { try { page.d = JSON.parse(text) } catch (e) {} } } }
+  Process { id: reading; command: [page.app.bin + "/zeno-core", "sentinel", "history"]; stdout: StdioCollector { onStreamFinished: { try { page.d = JSON.parse(text) } catch (e) {} } } }
   function ago(at) { var s = Math.max(0, Date.now() / 1000 - at); return s < 3600 ? Math.max(1, Math.round(s / 60)) + " min" : s < 86400 ? Math.round(s / 3600) + " h" : Math.round(s / 86400) + " d" }
   // The question goes to the conversation, where the answer can be followed.
   function ask(f) { Services.send(app.t("health.ask").arg(f.title).arg(f.body || "")); Store.panelRequested("assistant", app.screen ? app.screen.name : "") }

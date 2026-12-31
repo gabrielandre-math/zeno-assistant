@@ -52,11 +52,11 @@ impl Words {
 }
 
 pub fn words() -> Words {
-    let prefs: Value = serde_json::from_str(&read(&format!("{}/.config/omarchy/bosun/settings.json", home()))).unwrap_or(Value::Null);
+    let prefs: Value = serde_json::from_str(&read(&format!("{}/.config/omarchy/zeno/settings.json", home()))).unwrap_or(Value::Null);
     let lang = prefs["lang"].as_str().filter(|s| !s.is_empty()).map(String::from).or_else(|| std::env::var("LANG").ok()).unwrap_or_default();
     let name = if lang.to_lowercase().starts_with("pt") { "pt-BR" } else { "en" };
     // The words live beside the program; the variable is for tests.
-    let here = std::env::var_os("BOSUN_APPS").map(PathBuf::from).or_else(|| Some(crate::util::me()?.parent()?.to_path_buf())).unwrap_or_default();
+    let here = std::env::var_os("ZENO_APPS").map(PathBuf::from).or_else(|| Some(crate::util::me()?.parent()?.to_path_buf())).unwrap_or_default();
     let v: Value = std::fs::read(here.join(format!("i18n/{name}.json"))).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or(Value::Null);
     Words(v.as_object().cloned().unwrap_or_default())
 }
@@ -101,7 +101,7 @@ fn evidence(e: &Entry) -> (String, String) {
 }
 
 fn history() -> PathBuf {
-    PathBuf::from(home()).join(".local/state/bosun/crashes.json")
+    PathBuf::from(home()).join(".local/state/zeno/crashes.json")
 }
 pub fn list_of() -> Vec<Value> {
     list_at(&history())
@@ -474,7 +474,7 @@ pub fn run(args: &[String]) -> i32 {
     }
     // Goes on from where the last run stopped, up to six hours back.
     let started = now();
-    let seen = PathBuf::from(home()).join(".local/state/bosun/guard.seen");
+    let seen = PathBuf::from(home()).join(".local/state/zeno/guard.seen");
     let last = read(&seen.to_string_lossy()).trim().parse::<f64>().unwrap_or(started);
     let from = (last + 0.001).clamp(started - 21600.0, started);
     let _ = std::fs::create_dir_all(seen.parent().unwrap_or(Path::new("/")));
@@ -519,11 +519,11 @@ mod tests {
         }
     }
 
-    /// Waits for one new entry of the kind given in BOSUN_KIND.
+    /// Waits for one new entry of the kind given in ZENO_KIND.
     #[test]
     #[ignore]
     fn fresh() {
-        let j = Journal::open(&[&std::env::var("BOSUN_KIND").expect("kind")], now()).expect("journal");
+        let j = Journal::open(&[&std::env::var("ZENO_KIND").expect("kind")], now()).expect("journal");
         println!("@pronto");
         while j.call(c"sd_journal_next") == 0 {
             assert!(j.wait() >= 0);

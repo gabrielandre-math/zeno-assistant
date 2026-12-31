@@ -1,5 +1,5 @@
 #!/bin/bash
-# Takes Bosun out and gives back what was here before. What you changed since then in your own files stays.
+# Takes Zeno Assistant out and gives back what was here before. What you changed since then in your own files stays.
 # Nothing is deleted: all that was added goes to the trash, in one folder.
 here=$(cd "$(dirname "$(readlink -f "$0")")" && pwd)
 . "$here/setup/lib.sh" || exit 1
@@ -29,7 +29,7 @@ main() {
       --yes | -y) yes=y ;;
       --keep-settings) settings=y ;;
       *)
-        echo "usage: bosun uninstall [--yes] [--keep-settings]"
+        echo "usage: zeno uninstall [--yes] [--keep-settings]"
         echo "  --keep-settings  leaves your settings for the next time"
         [[ $1 == -h || $1 == --help ]]; exit ;;
     esac

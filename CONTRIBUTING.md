@@ -4,7 +4,7 @@ Thank you for looking under the hood.
 
 ## Reporting a problem
 
-Run `bosun doctor` and paste what it prints. It lists versions and missing pieces, and no names or addresses. Say what you did, what you expected and what happened.
+Run `zeno doctor` and paste what it prints. It lists versions and missing pieces, and no names or addresses. Say what you did, what you expected and what happened.
 
 ## Changing something
 
@@ -16,12 +16,12 @@ Run `bosun doctor` and paste what it prints. It lists versions and missing piece
 
 1. Install from your clone with `./install`. Run it again after a change.
 2. Check your work: `omarchy plugin validate .`, `qmllint -I "$OMARCHY_PATH/shell"` on the QML files you changed, and `cargo test --release` in `core/`.
-3. Test the way out too. After `bosun uninstall`, your configuration must be as it was before `./install`.
+3. Test the way out too. After `zeno uninstall`, your configuration must be as it was before `./install`.
 4. Keep commits small, with a message that says what changes for the person who uses it.
 
 ## A connector of your own
 
-The assistant can use a program of yours as one more service. Make a folder in `~/.config/omarchy/bosun/connectors/<id>` with a `connector.json`:
+The assistant can use a program of yours as one more service. Make a folder in `~/.config/omarchy/zeno/connectors/<id>` with a `connector.json`:
 
 ```json
 {

@@ -1,6 +1,6 @@
 ![A conversation with an answer waiting for approval and a chart, and the card on the wallpaper](preview.webp)
 
-# Bosun
+# Zeno Assistant
 
 One conversation for the coding agents that you already have in [Omarchy](https://omarchy.org). It answers, shares the work among the accounts you allow, looks after the computer, and tells you what matters in your mail, calendar and projects.
 
@@ -21,15 +21,15 @@ It is off until you turn it on. It asks before anything is sent, and leaves with
 You need Omarchy 4.6 or newer, with Hyprland 0.57 or newer.
 
 ```bash
-git clone https://github.com/gabrielandre-math/bosun
-cd bosun
+git clone https://github.com/gabrielandre-math/zeno-assistant
+cd zeno-assistant
 ./install
 ```
 
-Or bring it as a plugin, and click the button "Set up Bosun" that appears in the bar:
+Or bring it as a plugin, and click the button "Set up Zeno Assistant" that appears in the bar:
 
 ```bash
-omarchy plugin add https://github.com/gabrielandre-math/bosun --enable
+omarchy plugin add https://github.com/gabrielandre-math/zeno-assistant --enable
 ```
 
 The installer shows what will change and asks before it starts. To only read the list:
@@ -48,13 +48,13 @@ The installer shows what will change and asks before it starts. To only read the
 | An agent signed in to Omarchy | One that can work without a terminal. [plugin/agents.json](plugin/agents.json) says which ones, and how each is called |
 | `grim`, `slurp`, `wl-clipboard` | Only to ask about the screen or the selected text. They come with Omarchy |
 
-`bosun doctor` says what is missing. It changes nothing and sends nothing.
+`zeno doctor` says what is missing. It changes nothing and sends nothing.
 
 ### What changes in your files
 
 - `~/.config/hypr/hyprland.lua` gets one line, for the glass and the keys.
 - `~/.config/omarchy/shell.json` gets the mark in the bar, through `omarchy bar put`.
-- The crash watcher of Omarchy, `omarchy-crash-watch.service`, runs the program of Bosun instead. This is the part that `--no-watch` leaves out.
+- The crash watcher of Omarchy, `omarchy-crash-watch.service`, runs the program of Zeno Assistant instead. This is the part that `--no-watch` leaves out.
 
 A copy of each one is kept first. The rest lives in folders of its own. If you have already given one of its keys another job, the installer asks before taking it.
 
@@ -72,9 +72,9 @@ Click the mark in the bar. The first time it opens the settings: turn it on and 
 From a terminal:
 
 ```bash
-make 2>&1 | bosun ask input
-bosun ask files report.pdf notes/
-bosun --help
+make 2>&1 | zeno ask input
+zeno ask files report.pdf notes/
+zeno --help
 ```
 
 Things to ask:
@@ -120,24 +120,24 @@ Each kind of notice has a switch, and each notice has a "Don't tell me again".
 ## How to leave
 
 ```bash
-bosun uninstall
+zeno uninstall
 ```
 
 Your configuration files go back to what they were, and what you changed in them since then stays. Everything that was added goes to the trash, in one folder. If it came with `omarchy plugin add`, finish with:
 
 ```bash
-omarchy plugin remove io.github.gabrielandre-math.bosun
+omarchy plugin remove io.github.gabrielandre-math.zeno-assistant
 ```
 
 ## Privacy
 
-There is no telemetry. The conversation, the notes and the record of the computer stay in `~/.local/state/bosun`.
+There is no telemetry. The conversation, the notes and the record of the computer stay in `~/.local/state/zeno`.
 
 - The account that does a job receives what you asked and the facts about it: names of programs, windows and files, parts of the system log and, for a crash, its stack. It goes to the company behind that account.
 - While it works, an agent can read files of yours to find the cause. It is told to leave passwords, keys, browser profiles and messages alone.
 - The services you connect are read through the account you connected them to.
 - Codes and passwords in notifications are masked before the assistant sees them.
-- Each agent's own program does the signing in. Bosun never sees a password or a token, and never hands a job to another account because a limit ended.
+- Each agent's own program does the signing in. Zeno Assistant never sees a password or a token, and never hands a job to another account because a limit ended.
 - The installer downloads the Rust libraries listed in `core/Cargo.lock`.
 
 ## Limits

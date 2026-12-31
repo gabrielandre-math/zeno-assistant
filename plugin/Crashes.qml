@@ -17,7 +17,7 @@ Item {
   readonly property string home: Quickshell.env("HOME")
 
   FileView {
-    path: page.home + "/.local/state/bosun/crashes.json"
+    path: page.home + "/.local/state/zeno/crashes.json"
     watchChanges: true; printErrors: false
     onFileChanged: reload()
     onLoaded: { try { page.list = JSON.parse(text()) } catch (e) {} }
@@ -28,7 +28,7 @@ Item {
   function named(fix) { return fix.name || names[fix.agent] || "" }
   // One request at a time; what comes of it shows up in the list.
   Process { id: asking; property string about: ""; onExited: function(code) { if (code !== 0 && about) page.refused = about } }
-  function mechanic(about, words) { if (asking.running) return; refused = ""; asking.about = about; asking.command = [home + "/.local/share/bosun/bosun-core", "repair"].concat(words); asking.running = true }
+  function mechanic(about, words) { if (asking.running) return; refused = ""; asking.about = about; asking.command = [home + "/.local/share/zeno/zeno-core", "repair"].concat(words); asking.running = true }
 
   function when(at) {
     var d = new Date(at * 1000), now = new Date(), days = Math.round((new Date(now.getFullYear(), now.getMonth(), now.getDate()) - new Date(d.getFullYear(), d.getMonth(), d.getDate())) / 86400000)

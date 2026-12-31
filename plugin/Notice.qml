@@ -63,7 +63,7 @@ PanelWindow {
   readonly property real wide: 396
   implicitWidth: wide + 60; implicitHeight: Math.min(760, (screen ? screen.height : 1080) - 60)
   mask: Region { item: open ? card : null }
-  WlrLayershell.namespace: "bosun"
+  WlrLayershell.namespace: "zeno"
   WlrLayershell.layer: WlrLayer.Overlay
   WlrLayershell.keyboardFocus: open && (over.hovered || say.input.activeFocus) ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
   HyprlandWindow.visibleMask: Region { x: card.x - 30; y: card.y - 30; width: card.width + 60; height: card.height + 60 }

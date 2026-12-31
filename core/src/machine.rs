@@ -4,7 +4,7 @@ use std::path::Path;
 
 /// Where the files of the system are; the tests give a computer of their own.
 fn at(path: &str) -> String {
-    std::env::var("BOSUN_ROOT").unwrap_or_default() + path
+    std::env::var("ZENO_ROOT").unwrap_or_default() + path
 }
 pub fn library(name: &str) -> String {
     if at("").is_empty() { name.into() } else { at("/lib/") + name }
