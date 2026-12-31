@@ -1,0 +1,222 @@
+{
+  "agents": [
+    {"id": "claude", "name": "Claude Code", "art": "claude", "login": "claude", "several": true, "short": "Claude"},
+    {"id": "codex", "name": "Codex", "art": "codex", "login": "codex", "several": true},
+    {"id": "grok", "name": "Grok", "art": "grok", "login": "grok", "several": true},
+    {"id": "agy", "name": "Antigravity", "art": "agy", "login": "agy"},
+    {"id": "copilot", "name": "GitHub Copilot", "art": "copilot", "login": "copilot"},
+    {"id": "cursor-agent", "name": "Cursor", "art": "cursor", "login": "cursor"},
+    {"id": "kimi", "name": "Kimi", "art": "kimi", "login": "kimi", "join": "omarchy-install-ai-cli kimi && kimi login && { omarchy-agent-launcher kimi || true; } && { omarchy-agent-usage-update --force kimi || true; } && { [[ -n $(omarchy-default-agent) ]] || omarchy-default-agent --select kimi; }"},
+    {"id": "muse", "name": "Muse Code", "art": "muse", "login": "muse"},
+    {"id": "opencode", "name": "OpenCode", "mark": "", "login": "opencode"},
+    {"id": "pi", "name": "Pi", "mark": ""},
+    {"id": "omp", "name": "Oh My Pi", "mark": ""},
+    {"id": "ori", "name": "Ori", "mark": ""},
+    {"id": "qwen", "name": "Qwen Code", "art": "qwen"},
+    {"id": "crush", "name": "Crush", "mark": ""},
+    {"id": "hermes", "name": "Hermes", "art": "hermes", "install": "omarchy-install-ai-hermes"},
+    {"id": "openclaw", "name": "OpenClaw", "mark": "", "install": "omarchy-install-ai-openclaw"},
+    {"id": "dsh", "name": "DeepSeek Harness", "art": "deepseek"},
+    {"id": "mcode", "name": "MiniMax Code", "art": "minimax"},
+    {"id": "kilo", "name": "Kilo", "mark": ""},
+    {"id": "amp", "name": "Amp", "mark": ""},
+    {"id": "devin", "name": "Devin", "art": "devin"},
+    {"id": "freebuff", "name": "Freebuff", "mark": ""}
+  ],
+  "work": {
+    "codex": {
+      "folder": ".codex",
+      "home": "CODEX_HOME",
+      "drop": [
+        "OPENAI_API_KEY",
+        "CODEX_API_KEY"
+      ],
+      "run": [
+        "exec",
+        "--skip-git-repo-check",
+        "--ignore-user-config",
+        "--ignore-rules",
+        "--ephemeral",
+        "--color",
+        "never",
+        "--json"
+      ],
+      "modes": {
+        "write": [
+          "-s",
+          "workspace-write",
+          "--web-search",
+          "live"
+        ],
+        "look": [
+          "-s",
+          "read-only",
+          "--web-search",
+          "live"
+        ],
+        "glance": [
+          "-s",
+          "read-only",
+          "--web-search",
+          "cached"
+        ],
+        "read": [
+          "-s",
+          "read-only",
+          "--web-search",
+          "disabled"
+        ],
+        "link": [
+          "-s",
+          "read-only",
+          "--web-search",
+          "disabled"
+        ],
+        "own": ["-s", "danger-full-access", "--web-search", "live"],
+        "files": ["-s", "workspace-write", "--web-search", "disabled"]
+      },
+      "picture": [
+        "-i",
+        "{picture}"
+      ],
+      "then": [
+        "--output-schema",
+        "{shape}",
+        "-o",
+        "{answer}",
+        "-C",
+        "{desk}"
+      ],
+      "settings": {
+        "file": "config.toml",
+        "keep": [
+          {
+            "key": "model",
+            "flag": "-m"
+          },
+          {
+            "key": "model_reasoning_effort",
+            "flag": "--effort",
+            "else": "high"
+          }
+        ]
+      },
+      "answer": "file",
+      "sizes": {
+        "light": [
+          "-m",
+          "*-luna",
+          "--effort",
+          "medium"
+        ],
+        "medium": [
+          "-m",
+          "*-sol",
+          "--effort",
+          "medium"
+        ],
+        "strong": [
+          "-m",
+          "*-astra",
+          "--effort",
+          "high"
+        ]
+      },
+      "models": "models_cache.json",
+      "links": "server",
+      "site": "https://chatgpt.com/apps",
+      "inside": "connector_openai_",
+      "hide": ["chatgpt-space", "sites", "pets", "sound", "plugin-management", "safety-settings", "video-understanding", "automations", "codex-document-control"]
+    },
+    "claude": {
+      "folder": ".claude",
+      "home": "CLAUDE_CONFIG_DIR",
+      "drop": [
+        "ANTHROPIC_API_KEY",
+        "ANTHROPIC_AUTH_TOKEN",
+        "CLAUDE*"
+      ],
+      "run": [
+        "-p",
+        "--output-format",
+        "stream-json",
+        "--verbose",
+        "--no-session-persistence",
+        "--setting-sources",
+        "",
+        "--json-schema",
+        "{shape text}"
+      ],
+      "modes": {
+        "write": [
+          "--permission-mode",
+          "acceptEdits",
+          "--tools",
+          "Read,Grep,Glob,Edit,Write,Bash,WebSearch,WebFetch",
+          "--allowedTools",
+          "Read,Grep,Glob,Edit,Write,Bash(coredumpctl info:*),Bash(coredumpctl list:*),Bash(journalctl:*),Bash(pacman -Q:*),Bash(ls:*),Bash(stat:*),Bash(ldd:*),Bash(systemctl --user status:*),Bash(hyprctl configerrors),Bash(hyprctl version),Bash(df:*),Bash(free:*),Bash(uptime:*),WebSearch,WebFetch"
+        ],
+        "look": [
+          "--permission-mode",
+          "default",
+          "--tools",
+          "Read,Grep,Glob,WebSearch,WebFetch",
+          "--allowedTools",
+          "WebSearch,WebFetch"
+        ],
+        "glance": [
+          "--permission-mode",
+          "default",
+          "--tools",
+          "Read,Grep,Glob,WebSearch",
+          "--allowedTools",
+          "WebSearch"
+        ],
+        "read": [
+          "--permission-mode",
+          "default",
+          "--tools",
+          "Read,Grep,Glob"
+        ],
+        "link": [
+          "--permission-mode",
+          "default",
+          "--tools",
+          "ToolSearch"
+        ],
+        "own": ["--permission-mode", "bypassPermissions", "--tools", "Read,Grep,Glob,Edit,Write,Bash,WebSearch,WebFetch", "--allowedTools", "Read,Grep,Glob,Edit,Write,Bash,WebSearch,WebFetch"],
+        "files": ["--permission-mode", "acceptEdits", "--tools", "Read,Grep,Glob,Edit,Write"]
+      },
+      "then": [
+        "--disallowedTools",
+        "Read(~/.ssh/**),Read(~/.gnupg/**),Read(~/.aws/**),Read(~/.config/microsoft-edge/**),Read(~/.config/chromium/**),Read(~/.config/google-chrome/**),Read(~/.mozilla/**)"
+      ],
+      "answer": "output",
+      "sizes": {
+        "light": [
+          "--model",
+          "haiku"
+        ],
+        "medium": [
+          "--model",
+          "sonnet"
+        ],
+        "strong": [
+          "--model",
+          "opus",
+          "--fallback-model",
+          "sonnet"
+        ]
+      },
+      "closed": [
+        "--strict-mcp-config"
+      ],
+      "links": "start",
+      "site": "https://claude.ai/settings/connectors",
+      "kept": ".claude.json",
+      "before": "claude.ai ",
+      "hide": ["claude-docs"],
+      "wait": {"MCP_CONNECTION_NONBLOCKING": "0"}
+    }
+  }
+}

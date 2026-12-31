@@ -1,0 +1,18 @@
+{
+  "schemaVersion": 1,
+  "id": "io.github.gabrielandre-math.bosun",
+  "name": "Bosun",
+  "version": "0.1.0",
+  "author": "Gabriel Andre",
+  "license": "MIT",
+  "description": "One conversation for your agents and your services: it answers, watches over the computer and asks before anything is sent",
+  "kinds": ["bar-widget"],
+  "entryPoints": { "barWidget": "plugin/BarWidget.qml" },
+  "barWidget": {
+    "displayName": "Bosun",
+    "description": "The mark of the assistant. A click talks to it",
+    "category": "Productivity",
+    "allowMultiple": false,
+    "defaultSection": "right"
+  }
+}

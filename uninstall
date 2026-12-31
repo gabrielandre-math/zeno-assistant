@@ -1,0 +1,99 @@
+#!/bin/bash
+# Takes Bosun out and gives back what was here before. What you changed since then in your own files stays.
+# Nothing is deleted: all that was added goes to the trash, in one folder.
+here=$(cd "$(dirname "$(readlink -f "$0")")" && pwd)
+. "$here/setup/lib.sh" || exit 1
+
+# The files that others write in too. They are given back line by line, never taken away whole.
+shared=(.config/hypr/hyprland.lua .config/omarchy/shell.json)
+is_shared() { [[ " ${shared[*]} " == *" $1 "* ]]; }
+
+# The same settings of the bar. The command that puts a widget there also writes the lists that are empty.
+same_bar() {
+  local all='walk(if type == "object" then with_entries(select(.value != [])) else . end)'
+  [[ -s $1 && -s $2 && $(jq -S "$all" "$1" 2>/dev/null) == "$(jq -S "$all" "$2" 2>/dev/null)" ]]
+}
+
+# Puts one thing aside. Only what is inside the home folder, two levels down or more, and has a plain path.
+aside() {
+  local at=${1#"$HOME"/}
+  [[ -e $1 || -L $1 ]] || return 0
+  if [[ $1 != "$HOME"/?*/?* || $at == *..* ]]; then warn "Left alone: $1"; return 1; fi
+  mkdir -p "$gone/$(dirname "$at")" && mv -- "$1" "$gone/$at"
+}
+
+main() {
+  local yes= settings= f at rest before cloned= size where
+  while (($#)); do
+    case $1 in
+      --yes | -y) yes=y ;;
+      --keep-settings) settings=y ;;
+      *)
+        echo "usage: bosun uninstall [--yes] [--keep-settings]"
+        echo "  --keep-settings  leaves your settings for the next time"
+        [[ $1 == -h || $1 == --help ]]; exit ;;
+    esac
+    shift
+  done
+  ((EUID)) || die "Run it as yourself, not as root."
+  [[ -d $kept ]] || die "$title is not installed here."
+  head_ "Removing $title"
+  say "Your files go back to what they were. What was added goes to the trash, with the conversation and the record of the computer."
+  ask "Remove $title?" || die "Nothing was changed."
+  gone=$HOME/.local/share/$name-removed
+  [[ -e $gone ]] && gone=$gone-$(date +%Y%m%d-%H%M%S)
+  mkdir -p "$gone"
+  rest=$gone/rest before=$kept/before
+
+  # ---- 1. files that others write in too
+  f=$config/hypr/hyprland.lua
+  if [[ -f $f ]]; then
+    without "$f" >"$rest"
+    # The same as before, blank lines aside: then it is the copy that comes back.
+    if [[ -f $before/.config/hypr/hyprland.lua ]] && cmp -s <(grep -v '^$' "$rest") <(grep -v '^$' "$before/.config/hypr/hyprland.lua"); then cp "$before/.config/hypr/hyprland.lua" "$rest"; fi
+    cat "$rest" >"$f"
+  fi
+  f=$config/omarchy/shell.json
+  if [[ -f $f ]] && jq --arg id "$id" '
+    def ours: (if type == "object" then .id // "" else . end) == $id;
+    if .bar.layout then .bar.layout |= map_values(if type == "array" then map(select(ours | not)) else . end) else . end
+    | if .plugins then .plugins |= map(select(ours | not)) else . end' "$f" >"$rest" && [[ -s $rest ]]; then
+    if same_bar "$rest" "$before/.config/omarchy/shell.json"; then cat "$before/.config/omarchy/shell.json" >"$f"
+    elif [[ ! -e $before/.config/omarchy/shell.json ]] && same_bar "$rest" "$omarchy/config/omarchy/shell.json"; then aside "$f"
+    else cat "$rest" >"$f"; fi
+  fi
+
+  # ---- 2. what was added: the list was written as each one came in
+  while IFS= read -r at; do [[ -n $at ]] && ! is_shared "$at" && aside "$HOME/$at"; done < <(cat "$kept/made" 2>/dev/null)
+  # A file of yours that had the same name as one of ours.
+  while IFS= read -r -d '' f; do
+    at=${f#"$before/"}
+    is_shared "$at" || { aside "$HOME/$at"; cp -p "$f" "$HOME/$at"; }
+  done < <(find "$before" -type f -print0 2>/dev/null)
+  if [[ -f $kept/cloned ]]; then cloned=y; else aside "$plugins/$id"; fi
+  if [[ -n $settings && -f $own/settings.json ]]; then
+    cp "$own/settings.json" "$rest"; aside "$own"
+    mkdir -p "$own" && cp "$rest" "$own/settings.json"
+  else
+    aside "$own"
+  fi
+  for f in "$share" "$cache" "$state"; do aside "$f"; done
+  size=$(du -sh "$gone" | cut -f1)
+  if gio trash -- "$gone" 2>/dev/null; then where="the trash"; else where=$(short "$gone"); fi
+
+  # ---- 3. show it
+  if running; then
+    systemctl --user daemon-reload 2>/dev/null
+    systemctl --user try-restart omarchy-crash-watch.service 2>/dev/null
+    omarchy-shell -q shell rescanPlugins
+    hyprctl reload >/dev/null
+    has omarchy-restart-shell && omarchy-restart-shell >/dev/null 2>&1
+  fi
+  head_ "Done"
+  say "What was added is in $where, $size."
+  [[ -d $config/systemd/user/omarchy-crash-watch.service.d ]] && say "$(short "$config/systemd/user/omarchy-crash-watch.service.d") stays. If it is empty, it does nothing."
+  [[ -n $cloned ]] && say "The clone is still a plugin of Omarchy. To take it out: omarchy plugin remove $id"
+  return 0
+}
+# Read whole before it starts, because it moves the folder it may be running from.
+main "$@"; exit

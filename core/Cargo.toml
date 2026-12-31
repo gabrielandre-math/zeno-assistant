@@ -1,0 +1,21 @@
+[package]
+name = "bosun-core"
+version = "0.1.0"
+edition = "2024"
+rust-version = "1.88"
+description = "The program behind Bosun: it asks the accounts, keeps the record of the computer and watches over it."
+license = "MIT"
+repository = "https://github.com/gabrielandre-math/bosun"
+publish = false
+
+[dependencies]
+libc = "0.2"
+serde_json = { version = "1", features = ["preserve_order"] }
+image = { version = "0.25", default-features = false, features = ["png"] }
+
+[profile.release]
+opt-level = 3
+lto = "fat"
+codegen-units = 1
+panic = "abort"
+strip = true

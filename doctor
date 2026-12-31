@@ -1,0 +1,35 @@
+#!/bin/bash
+# Says how Bosun is on this computer, what is missing and how to get it. Changes nothing and sends nothing.
+here=$(cd "$(dirname "$(readlink -f "$0")")" && pwd)
+. "$here/setup/lib.sh" || exit 1
+bad=0
+good() { printf '  %s%-10s%s %s\n' "$green" ok "$plain" "$1"; }
+miss() { printf '  %s%-10s%s %s\n' "$yellow" "${2:-missing}" "$plain" "$1"; }
+wrong() { printf '  %s%-10s%s %s\n' "$red" wrong "$plain" "$1"; bad=1; }
+
+head_ "$title $(cat "$kept/version" 2>/dev/null)"
+say "Omarchy $(version_of omarchy), Hyprland $(version_of hyprland), Quickshell $(version_of quickshell), Linux $(uname -r)"
+[[ -f $kept/version ]] || { say "Not installed. Run ./install from the clone."; exit 1; }
+lua=$config/hypr/hyprland.lua
+grep -q "$name/start.lua.*-- $name\$" "$lua" 2>/dev/null && good "$(short "$lua") loads it" || wrong "$(short "$lua") does not load $name/start.lua. Run ./install again"
+[[ -f $plugins/$id/manifest.json ]] && good "plugin $id" || wrong "the plugin $id is not there. Run ./install again"
+new=$(jq -r .version "$plugins/$id/manifest.json" 2>/dev/null)
+[[ -n $new && $new != "$(cat "$kept/version")" ]] && miss "The plugin is at version $new. Run $(short "$plugins/$id")/install to bring the rest along" old
+[[ -x $share/$name-core ]] && good "$name-core" || wrong "$name-core is not there. Run ./install again"
+[[ ":$PATH:" == *":$bin:"* ]] || miss "$(short "$bin") is not in your PATH: the command $name only works with the whole path" note
+if [[ $(cat "$kept/watch" 2>/dev/null) == y ]]; then
+  [[ -s $config/systemd/user/omarchy-crash-watch.service.d/$name.conf ]] && good "looks after the computer" || wrong "the watcher is not set. Run ./install again"
+fi
+jq -e '.assistant.on == true and (.assistant.hands | length > 0)' "$own/settings.json" >/dev/null 2>&1 && good "the assistant is on" || miss "The assistant is off. Turn it on with: bosun settings" note
+while IFS='|' read -r tool package what; do
+  has "$tool" || miss "$tool: $what. omarchy-pkg-add $package"
+done <<'END'
+grim|grim|a piece of the screen in a question
+slurp|slurp|a piece of the screen in a question
+wl-paste|wl-clipboard|the selected text in a question
+END
+if running; then
+  "$bin/$name" check && good "the bar answers" || wrong "the bar does not answer. Try omarchy-restart-shell"
+fi
+echo
+exit $bad

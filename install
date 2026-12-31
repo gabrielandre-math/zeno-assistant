@@ -1,0 +1,130 @@
+#!/bin/bash
+# Installs Bosun for the person who runs it. Asks before it changes anything, keeps a copy of what was there, and can be run again.
+here=$(cd "$(dirname "$(readlink -f "$0")")" && pwd)
+. "$here/setup/lib.sh" || exit 1
+
+usage() {
+  cat <<END
+usage: ./install [--no-watch] [--yes] [--no-packages] [--dry-run]
+
+  --no-watch     only the conversation: nothing looks after the computer in the background
+  --yes          takes the usual answer to every question
+  --no-packages  installs nothing with pacman
+  --dry-run      says what it would do, and leaves
+END
+}
+yes= packages=y dry= watch=
+while (($#)); do
+  case $1 in
+    --yes | -y) yes=y ;;
+    --no-watch) watch=n ;;
+    --no-packages) packages= ;;
+    --dry-run) dry=y ;;
+    -h | --help) usage; exit ;;
+    *) usage >&2; exit 2 ;;
+  esac
+  shift
+done
+
+# ---- 1. is this the place
+((EUID)) || die "Run it as yourself, not as root. It only changes your own files."
+[[ -d $omarchy/shell ]] || die "This is made for Omarchy (https://omarchy.org), and it was not found here."
+for tool in jq awk hyprctl quickshell; do has "$tool" || die "$tool is missing. It comes with Omarchy: run omarchy-update and try again."; done
+version=$(version_of omarchy)
+[[ -n $version ]] && older "${version%%-*}" 4.6 && die "Omarchy $version is too old. Update it to 4.6 or newer with omarchy-update."
+version=$(version_of hyprland)
+[[ -n $version ]] && older "${version%%-*}" 0.57 && die "Hyprland $version is too old. Update it to 0.57 or newer with omarchy-update."
+lua=$config/hypr/hyprland.lua
+[[ -f $lua ]] || die "$(short "$lua") is missing. Omarchy 4 is set up with Lua files, and this adds one line to that one."
+[[ -d $HOME/.local/share/skerry ]] && die "Skerry is installed here, and already has this assistant. Nothing was changed."
+again=; [[ -f $kept/version ]] && again=y
+
+head_ "$title$([[ -n $again ]] && echo ", again")"
+say "Omarchy $(version_of omarchy), Hyprland $(version_of hyprland)"
+
+# ---- 2. the program, in Rust
+cargo=$(command -v cargo || { [[ -x $HOME/.cargo/bin/cargo ]] && echo "$HOME/.cargo/bin/cargo"; })
+if [[ -z $cargo && -z $dry ]]; then
+  head_ "Rust"
+  say "A small program, written in Rust and compiled here, asks the accounts and keeps the record of the computer."
+  say "Rust is not installed. The package \"rust\" is in the Arch repository: about 100 MB to download."
+  [[ -n $packages && -z $yes ]] && ask "Install it with omarchy-pkg-add rust?" && omarchy-pkg-add rust && cargo=$(command -v cargo)
+  [[ -n $cargo ]] || die "It needs Rust: omarchy-pkg-add rust, and run ./install again. Nothing was changed."
+fi
+
+# ---- 3. what will change, before it does
+if [[ -z $watch && -f $kept/watch ]]; then watch=$(cat "$kept/watch"); fi
+takes=(); while read -r keys; do
+  pattern=$(sed 's/ + / *[+] */g' <<<"$keys")
+  grep -qiE "^[^-]*bind[a-z]*\( *\"$pattern\"" "$config/hypr/bindings.lua" 2>/dev/null && takes+=("$keys")
+done <<'END'
+SUPER + U
+SUPER + SHIFT + U
+SUPER + ALT + U
+END
+unit=$config/systemd/user/omarchy-crash-watch.service.d/$name.conf
+head_ "What changes"
+say "A mark in the bar, a card on the wallpaper once the assistant is on, and SUPER + U to talk to it."
+say "Files of yours that get lines of ours, with a copy kept first:"
+say "  $(short "$lua")  one line"
+say "  $(short "$config/omarchy/shell.json")  the mark in the bar, put there by omarchy bar put"
+[[ $watch != n ]] && say "The crash watcher of Omarchy, a service of your user, runs our program instead. It opens again what crashed and looks after the computer."
+say "The rest goes to folders of its own: $(short "$own"), $(short "$share"), $(short "$state") and $(short "$plugins/$id")"
+say "Rust downloads the libraries listed in core/Cargo.lock from crates.io."
+say "No account works until you turn the assistant on and pick who works for it. It uses the agents already signed in to Omarchy."
+say "To undo everything: bosun uninstall"
+[[ -n $dry ]] && exit
+echo
+ask "Install?" || die "Nothing was changed."
+if [[ -z $watch ]]; then watch=y; ask "Look after the computer too: crashes, memory, disk, heat and services?" || watch=n; fi
+
+# ---- 4. compile first: if this fails, nothing of yours was touched
+say "Compiling..."
+(cd "$here/core" && CARGO_TARGET_DIR="$cache/build" nice "$cargo" build --release --locked --quiet) || die "It did not compile. Nothing of yours was changed."
+
+# ---- 5. our own folders
+mkdir -p "$kept"
+target=$plugins/$id
+if [[ $here == "$(readlink -f "$target")" ]]; then
+  touch "$kept/cloned" # it came with `omarchy plugin add`, which also updates it
+else
+  mkdir -p "$cache/plugin" && mirror "$here/plugin" "$cache/plugin/plugin" && cp "$here/manifest.json" "$here/LICENSE" "$cache/plugin/"
+  mirror "$cache/plugin" "$target"
+fi
+folder "$share"; folder "$bin"; folder "$own"
+place "$cache/build/release/$name-core" "$share/$name-core"
+for f in agents.json services.json; do place "$here/plugin/$f" "$share/$f"; done
+mirror "$here/plugin/i18n" "$share/i18n"
+mirror "$here/setup" "$share/setup"
+for f in uninstall doctor; do place "$here/$f" "$share/$f"; done
+place "$here/bin/$name" "$bin/$name"
+place "$here/setup/start.lua" "$own/start.lua"
+if ((${#takes[@]})) && [[ ! -f $own/keys-kept ]]; then
+  say "Combinations that you have bound yourself: $(printf '%s, ' "${takes[@]}" | sed 's/, $//')"
+  if ask "Leave them as they are?"; then printf '%s\n' "${takes[@]}"; else printf ''; fi | write "$own/keys-kept"
+fi
+# Without the watcher the file is empty, and the service of Omarchy goes on as it comes.
+if [[ $watch == y ]]; then place "$here/setup/crash-watch.conf" "$unit"; elif [[ -f $unit ]]; then : | write "$unit"; fi
+
+# ---- 6. turn it on
+keep "$lua"
+{ without "$lua"; echo "pcall(dofile, os.getenv(\"HOME\") .. \"/.config/omarchy/$name/start.lua\") -- $name"; } | write "$lua"
+echo "$watch" >"$kept/watch"
+echo "0.1.0" >"$kept/version"
+keep "$config/omarchy/shell.json"
+if running; then
+  systemctl --user daemon-reload 2>/dev/null
+  systemctl --user try-restart omarchy-crash-watch.service 2>/dev/null
+  omarchy-shell -q shell rescanPlugins
+  omarchy-bar put "$id" --section right >/dev/null || warn "The mark did not go to the bar. Try: omarchy bar put $id"
+  hyprctl reload >/dev/null
+  errors=$(hyprctl configerrors 2>/dev/null | grep -i "$name")
+  [[ -n $errors ]] && warn "Hyprland found something wrong: $errors"
+  timeout 5 omarchy-shell -q bosun wake 2>/dev/null
+else
+  say "There is no Hyprland session here. After you log in: omarchy bar put $id"
+fi
+
+head_ "Done"
+say "A click on the mark in the bar opens the settings, where you turn the assistant on and pick the accounts."
+say "Then SUPER + U talks to it. Everything else: bosun --help"
