@@ -161,7 +161,7 @@ Item {
           active: slide.modelData === "say"; width: parent.width; height: parent.height
           sourceComponent: Item {
             Beat { id: beat; visible: teller.going; on: teller.going; y: 9 }
-            Label { id: voice; x: teller.going ? beat.width + 10 : 0; width: parent.width - x; wrapMode: Text.Wrap; maximumLineCount: more.visible ? 3 : 4; lineHeight: 1.2; verticalAlignment: Text.AlignTop; font.pixelSize: 15; font.weight: Font.Medium; text: teller.speech.text }
+            Label { id: voice; x: teller.going ? beat.width + 10 : 0; width: parent.width - x; wrapMode: Text.Wrap; readonly property bool long: text.length > 92; maximumLineCount: long ? 4 : 3; lineHeight: long ? 1.14 : 1.2; verticalAlignment: Text.AlignTop; font.pixelSize: long ? 13 : 15; font.weight: Font.Medium; text: teller.speech.text }
             Pill { id: more; visible: teller.asks || teller.speech.kind === "answer"; y: parent.height - height; strong: teller.asks; text: teller.t(teller.asks ? "tell.review" : "tell.read"); onClicked: teller.wanted() }
             // What there is to see, each one a step away.
             Row {
