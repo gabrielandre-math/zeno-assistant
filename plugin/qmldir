@@ -63,6 +63,7 @@ singleton Strokes 1.0 Strokes.qml
 Symbol 1.0 Symbol.qml
 Talk 1.0 Talk.qml
 Teller 1.0 Teller.qml
+Tickbox 1.0 Tickbox.qml
 Tips 1.0 Tips.qml
 Turning 1.0 Turning.qml
 Words 1.0 Words.qml

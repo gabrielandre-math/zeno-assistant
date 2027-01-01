@@ -5,7 +5,7 @@ import "."
 // opened the menu, carried to a line and let go there.
 Column {
   id: root
-  // [symbol, words, what it does, dangerous, off], and null for a rule between two groups.
+  // [symbol, words, what it does, dangerous, off, stays], and null for a rule between two groups. One that stays goes on inside the menu.
   property var rows: []
   property real tall: 36
   property real round: 10
@@ -20,7 +20,7 @@ Column {
   function can(i) { var r = rows[i]; return !!r && !r[4] }
   function step(by) { var n = at < 0 && by < 0 ? 0 : at; for (var i = 0; i < rows.length; i++) { n = (n + by + rows.length) % rows.length; if (can(n)) { at = n; return } } }
   function press() { if (can(at)) lines.itemAt(at).line.take() }
-  function take(i) { if (!can(i)) return; var r = rows[i]; root.picked(); r[2]() }
+  function take(i) { if (!can(i)) return; var r = rows[i]; if (!r[5]) root.picked(); r[2]() }
 
   // ---- the keyboard. True when the key was for the menu.
   function key(e) {

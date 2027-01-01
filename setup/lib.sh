@@ -103,6 +103,15 @@ without() {
 same_json() { [[ -s $1 && -s $2 ]] && [[ $(jq -S . "$1" 2>/dev/null) == "$(jq -S . "$2" 2>/dev/null)" ]]; }
 
 running() { [[ -n ${HYPRLAND_INSTANCE_SIGNATURE:-} ]] && hyprctl version >/dev/null 2>&1; }
+# The shell keeps the code it has read until it starts again, so an update is only seen after that. Nothing happens when the code is
+# the same as last time, and it does not start again under a locked screen.
+renew_shell() { # folders of code...
+  local now; now=$(find "$@" -type f -not -path '*/.git/*' -print0 2>/dev/null | sort -z | xargs -0 cat | cksum)
+  if [[ -n $again && $now != "$(cat "$kept/code" 2>/dev/null)" ]] && running; then
+    omarchy-restart-shell >/dev/null 2>&1 || { say "To see what is new in the bar: omarchy restart shell"; return; }
+  fi
+  echo "$now" >"$kept/code"
+}
 version_of() { pacman -Q "$1" 2>/dev/null | awk '{ print $2 }'; }
 older() { [[ $1 != "$2" && $(printf '%s\n' "$1" "$2" | sort -V | head -1) == "$1" ]]; } # a, b: is a older than b?
 part() { grep -qx "$1" "$kept/parts" 2>/dev/null; }
