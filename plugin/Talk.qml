@@ -13,6 +13,10 @@ Stage {
   readonly property real room: (screen ? screen.height : 1080) * 0.78
   cardHeight: Math.min(room, head.height + foot.height + topic.height + (said.length ? Math.max(120, view.contentHeight + 20) : empty.height + 34))
   focusItem: ask.input
+  // It is the assistant that breathes: as it comes, and when it is asked something.
+  air: 0.6; airFrom: Qt.point(36, 30)
+  readonly property bool asked: Services.busy > 0
+  onAskedChanged: if (asked && open) breathe()
 
   readonly property string name: Services.name
   function t(k) { return Store.t("as." + k) }

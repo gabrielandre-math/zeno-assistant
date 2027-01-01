@@ -99,7 +99,7 @@ You decide, in the settings:
 
 ![The accounts, the reach and the subjects it takes care of](docs/images/settings.webp)
 
-**Connections.** Gmail, Google Calendar and Drive, GitHub, Jira, Notion, Linear, Slack and others, or any address that speaks MCP. You sign in on the site of the service, and the program of your agent keeps the sign-in. Each one is off, used when you ask, or also allowed to tell you things.
+**Connections.** 1,316 services are listed in Settings, by subject and with a search: Gmail, Google Calendar and Drive, Jira, GitHub, Notion, Linear, Slack, Figma, Zoom, Spotify and the rest. Most connect at their own address, which answered on January 1, 2027. Some only connect on the site of your agent, and the button opens that page. Any other address that speaks MCP works too. You sign in on the site of the service, and the program of your agent keeps the sign-in. Each one is off, used when you ask, or also allowed to tell you things.
 
 ![The brief of the day, what it remembers and the connections](docs/images/connections.webp)
 

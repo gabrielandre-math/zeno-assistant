@@ -9,6 +9,8 @@ The files in `plugin/brands` come from two collections released under [CC0 1.0](
 - [SVG Logos](https://github.com/gilbarbara/logos), by Gil Barbara
 - [Simple Icons](https://github.com/simple-icons/simple-icons)
 
+The outlines in `plugin/directory.json` come from Simple Icons too. The addresses in it were gathered from the pages of each service and from public directories, and every address was asked whether it answers.
+
 Product names and logos belong to their owners. This project is not affiliated with any of them.
 
 ## Pictures of the README

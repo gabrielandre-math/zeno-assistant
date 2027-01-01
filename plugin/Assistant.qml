@@ -64,6 +64,12 @@ Column {
   function connect(key, id) { adding = ""; if (key === "local") { Services.enter(id); return } page.terminal("link", "'" + tool + "' team assistant connect '" + key + "' '" + id.replace(/'/g, "") + "'") }
   property string adding: ""
   property bool shelfOpen: false
+  // Every other service that was seen to answer. Read only when the person looks for one.
+  property var more: []
+  readonly property var subjects: ["tasks", "mail", "calendar", "files", "notes", "design", "code", "databases", "sales", "money", "data", "law", "health", "science", "learning", "travel", "shopping"]
+  property string subject: ""
+  FileView { path: root.shelfOpen || root.more.length ? Qt.resolvedUrl("Kit/directory.json").toString().replace("file://", "") : ""; printErrors: false; onLoaded: { try { root.more = JSON.parse(text()).links } catch (e) {} } }
+  function bare(s) { return s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase() }
 
   component Line: Rectangle { width: parent ? parent.width : 0; height: 1; color: Look.line }
   component Setting: Item {
@@ -217,9 +223,32 @@ Column {
           id: shelf
           x: 12; width: parent.width - 24; spacing: 10
           Field { id: find; width: parent.width; height: 38; size: 13; hint: root.t("find") }
+          Flow {
+            width: parent.width; spacing: 6
+            Repeater {
+              model: root.subjects
+              Press {
+                id: topic
+                required property string modelData
+                readonly property bool on: root.subject === modelData
+                width: word.implicitWidth + 22; height: 28; radius: 14; base: on ? Look.fillHover : "transparent"; hover: Look.fillHover
+                onClicked: { root.subject = on ? "" : modelData; root.adding = "" }
+                Rectangle { anchors.fill: parent; radius: 14; color: "transparent"; border.width: topic.on ? 1.5 : 1; border.color: topic.on ? Look.accent : Look.line }
+                Label { id: word; anchors.centerIn: parent; font.pixelSize: 12; color: topic.on ? Look.text : Look.dim; text: root.t("of." + topic.modelData) }
+              }
+            }
+          }
           Grid {
             id: grid
-            readonly property var found: root.spare.filter(function(s) { return !find.text.trim() || (s.name + " " + s.id).toLowerCase().indexOf(find.text.trim().toLowerCase()) >= 0 })
+            readonly property var fitting: {
+              var said = root.bare(find.text.trim()), about = root.subject
+              if (!said && !about) return root.spare
+              var fits = function(s) { return (!said || root.bare(s.name + " " + s.id).indexOf(said) >= 0) && (!about || (s.of || []).indexOf(about) >= 0) }
+              var list = root.spare.filter(fits).concat(root.more.filter(function(s) { return fits(s) && !root.links.some(function(l) { return l.id === s.id }) }))
+              // What begins with the word comes before what only has it inside.
+              return said ? list.filter(function(s) { return root.bare(s.name).indexOf(said) === 0 }).concat(list.filter(function(s) { return root.bare(s.name).indexOf(said) !== 0 })) : list
+            }
+            readonly property var found: fitting.slice(0, 60)
             width: parent.width; columns: Math.max(2, Math.floor(width / 190)); columnSpacing: 6; rowSpacing: 6
             Repeater {
               model: grid.found
@@ -230,10 +259,15 @@ Column {
                 width: (grid.width - (grid.columns - 1) * 6) / grid.columns; height: 46; radius: 11; hover: Look.fillHover; base: chosen ? Look.fillHover : "transparent"
                 Rectangle { anchors.fill: parent; radius: 11; color: "transparent"; border.width: one.chosen ? 1.5 : 1; border.color: one.chosen ? Look.accent : Look.line }
                 onClicked: if (root.hands.length === 1) root.connect(root.hands[0].key, modelData.id); else root.adding = one.chosen ? "" : modelData.id
-                ServiceMark { x: 13; anchors.verticalCenter: parent.verticalCenter; size: 20; service: one.modelData.id }
+                ServiceMark { x: 13; anchors.verticalCenter: parent.verticalCenter; size: 20; service: one.modelData.id; given: one.modelData }
                 Label { x: 43; width: parent.width - 52; height: parent.height; font.pixelSize: 12; text: one.modelData.name }
               }
             }
+          }
+          Label {
+            readonly property int rest: find.text.trim() || root.subject ? grid.fitting.length - grid.found.length : root.more.length
+            visible: rest > 0 || grid.fitting.length === 0 && !/^https:/.test(find.text.trim()); width: parent.width; height: 28; font.pixelSize: 12; color: Look.dim
+            text: rest > 0 ? root.t(find.text.trim() || root.subject ? "rest" : "others").arg(rest.toLocaleString(root.page.place, "f", 0)) : root.t("none")
           }
           Row {
             visible: /^https:\/\/\S+\.\S+$/.test(find.text.trim()) && !grid.found.length; spacing: 8

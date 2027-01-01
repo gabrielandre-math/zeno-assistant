@@ -89,7 +89,20 @@ pub fn stands(duty: &str) -> Option<Member> {
 
 fn shelf() -> Value {
     let here = std::env::var_os("ZENO_APPS").map(PathBuf::from).or_else(|| Some(me()?.parent()?.to_path_buf())).unwrap_or_default();
-    load(&here.join("services.json"))
+    // The ones we know how to read come first; the long list only knows where each service answers.
+    let mut all = load(&here.join("services.json"));
+    if let (Some(a), Some(more)) = (all["links"].as_array_mut(), load(&here.join("directory.json"))["links"].as_array_mut()) { a.append(more); }
+    all
+}
+/// The name we give to a service may be shorter than the one its account gives: both are the same. Its outline goes along.
+fn named(shelf: &Value, found: &mut [Value]) {
+    for l in found {
+        let id = text(l, "id");
+        let Some(s) = shelf["links"].as_array().into_iter().flatten().find(|s| s["id"] == id.as_str() || s["as"] == id.as_str()) else { continue };
+        l["id"] = s["id"].clone();
+        l["name"] = s["name"].clone();
+        if s["of"].is_array() && s["draw"].is_string() { l["draw"] = s["draw"].clone(); }
+    }
 }
 /// "Google Drive" and "google_drive" are the same thing.
 fn plain(name: &str) -> String {
@@ -240,6 +253,7 @@ fn look_at(m: &Member) -> Option<Vec<Value>> {
             found.push(json!({ "key": m.key, "id": id, "name": title(&id, &server), "state": if state == "connected" { "on" } else { "login" }, "server": server, "reads": quiet, "writes": rest }));
         }
     }
+    named(&shelf, &mut found);
     found.sort_by_key(|l| text(l, "name").to_lowercase());
     Some(found)
 }
@@ -266,13 +280,15 @@ pub fn connect(key: &str, id: &str) -> i32 {
     let (Some(m), shelf) = (team::members().into_iter().find(|m| m.key == key), shelf()) else { return 1 };
     let known = links().into_iter().find(|l| l["key"] == key && l["id"] == id);
     if known.as_ref().is_some_and(|l| l["state"] == "on") { return 0; }
+    let one = shelf["links"].as_array().into_iter().flatten().find(|l| l["id"] == id).cloned();
     let (server, url) = if let Some(l) = &known { (text(l, "server"), String::new()) } else if id.starts_with("https://") {
         (plain(id.trim_start_matches("https://").split('/').next().unwrap_or("").trim_start_matches("mcp.").split('.').next().unwrap_or("")), id.to_string())
-    } else { (id.to_string(), shelf["links"].as_array().into_iter().flatten().find(|l| l["id"] == id).map(|l| text(l, "url")).unwrap_or_default()) };
+    } else { (id.to_string(), one.as_ref().map(|l| text(l, "url")).unwrap_or_default()) };
     let run = |args: &[&str]| { let mut c = Command::new(&m.provider); m.dress(&mut c); c.arg("mcp").args(args).status().is_ok_and(|s| s.success()) };
     let good = if known.is_none() && url.is_empty() {
-        // Only the site of the account can connect this one.
-        out(&["xdg-open", &text(&book()["work"][&m.provider], "site")]);
+        // Only the site of the account can connect this one: its own page there, when it has one.
+        let door = one.map(|l| text(&l["door"], &m.provider)).filter(|d| d.starts_with("https://"));
+        out(&["xdg-open", &door.unwrap_or_else(|| text(&book()["work"][&m.provider], "site"))]);
         true
     } else if book()["work"][&m.provider]["links"] == "server" {
         (known.is_some() || run(&["add", &server, "--url", &url])) && (known.is_none() || run(&["login", &server]))
@@ -947,5 +963,9 @@ mod tests {
         assert_eq!(plain("Google Drive"), "google-drive");
         assert_eq!(plain("google_drive"), "google-drive");
         assert_eq!(plain("Atlassian Rovo"), "atlassian");
+        let shelf = json!({ "links": [{ "id": "zoom", "as": "zoom-for-work", "name": "Zoom", "of": ["mail"], "draw": "M0 0" }, { "id": "gmail", "name": "Gmail", "art": true }] });
+        let mut found = [json!({ "id": "zoom-for-work", "name": "Zoom for Work" }), json!({ "id": "gmail", "name": "gmail" }), json!({ "id": "mine", "name": "Mine" })];
+        named(&shelf, &mut found);
+        assert!(found[0]["id"] == "zoom" && found[0]["name"] == "Zoom" && found[0]["draw"] == "M0 0" && found[1]["name"] == "Gmail" && found[1]["draw"].is_null() && found[2]["name"] == "Mine");
     }
 }

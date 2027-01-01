@@ -7,7 +7,9 @@ Item {
   id: mark
   property string service: ""
   property real size: 22
-  readonly property var about: Services.of(service)
+  // What is known of it, when it is not among the ones everybody has at hand.
+  property var given: null
+  readonly property var about: given || Services.of(service)
   implicitWidth: size; implicitHeight: size
   Image { visible: !!mark.about.art; anchors.fill: parent; source: mark.about.art ? Qt.resolvedUrl("brands/" + mark.service + ".svg") : ""; sourceSize: Qt.size(96, 96); fillMode: Image.PreserveAspectFit; smooth: true; mipmap: true }
   Image { visible: !!mark.about.logo; anchors.fill: parent; source: (Look.pale ? mark.about.logo : mark.about.night || mark.about.logo) || ""; sourceSize: Qt.size(96, 96); fillMode: Image.PreserveAspectFit; smooth: true; mipmap: true }

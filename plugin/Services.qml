@@ -17,7 +17,7 @@ QtObject {
     var known = shelf.links.find(function(s) { return s.id === id }); if (known) return known
     var l = links.find(function(l) { return l.id === id })
     // A connector that is a program of this computer brings its own mark.
-    return l ? { id: id, name: l.name, logo: l.key === "local" && l.logo ? "file://" + l.at + "/" + l.logo : "", night: l.key === "local" && l.night ? "file://" + l.at + "/" + l.night : "" } : { id: id, name: id }
+    return l ? { id: id, name: l.name, draw: l.draw || "", logo: l.key === "local" && l.logo ? "file://" + l.at + "/" + l.logo : "", night: l.key === "local" && l.night ? "file://" + l.at + "/" + l.night : "" } : { id: id, name: id }
   }
   // What happens by itself because the person asked for it.
   property var routines: []
