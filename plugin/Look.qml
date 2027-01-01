@@ -27,6 +27,13 @@ QtObject {
 
   // How much the islands may ask of this computer: full, light or low, as `zeno level` settled it.
   property string level: "full"
+  // The name of the system: Omarchy, an edition of it that brings this desktop in place, or what the person calls it.
+  readonly property FileView calledFile: FileView { path: Quickshell.env("HOME") + "/.config/omarchy/branding/name.txt"; blockLoading: true; printErrors: false }
+  readonly property FileView editionFile: FileView { path: "/usr/share/zensphere-os/name"; blockLoading: true; printErrors: false }
+  readonly property string system: calledFile.text().trim() || editionFile.text().trim() || "Omarchy"
+  readonly property FileView numberFile: FileView { path: "/usr/share/zensphere-os/version"; blockLoading: true; printErrors: false }
+  // Its version, as 1.0; empty where this desktop was put over Omarchy by its person.
+  readonly property string edition: numberFile.text().trim().split("-")[0]
   readonly property FileView levelFile: FileView {
     path: Quickshell.env("HOME") + "/.local/state/zeno/level"; watchChanges: true; printErrors: false; blockLoading: true
     onFileChanged: reload()

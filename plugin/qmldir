@@ -5,6 +5,8 @@ Assistant 1.0 Assistant.qml
 Aura 1.0 Aura.qml
 BarWidget 1.0 BarWidget.qml
 Beat 1.0 Beat.qml
+singleton Brand 1.0 Brand.qml
+Breath 1.0 Breath.qml
 Caps 1.0 Caps.qml
 Chart 1.0 Chart.qml
 Chip 1.0 Chip.qml

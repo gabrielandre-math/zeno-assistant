@@ -10,8 +10,6 @@ ShaderEffect {
   // Something is waiting to be seen.
   property bool calling: false
   property real radius: 24
-  readonly property color tone: Look.accent
-  function near(by) { return Qt.hsva((Math.max(0, tone.hsvHue) + by + 1) % 1, tone.hsvSaturation, Math.max(0.85, tone.hsvValue), 1) }
   anchors.fill: parent
   blending: true
   property real time: 0.12
@@ -20,9 +18,9 @@ ShaderEffect {
   property size size: Qt.size(width, height)
   property real reach: 22
   property real px: 1 / (Screen.devicePixelRatio || 1)
-  property color one: near(0)
-  property color two: near(0.13)
-  property color three: near(-0.13)
+  property color one: Brand.sea
+  property color two: Brand.rose
+  property color three: Brand.deep
   Spring { id: strength; target: aura.busy || aura.lit ? 1 : aura.calling ? 0.72 : 0.34; kind: Pace.fill; rest: 0.004 }
   // It goes around with the slow clock, and stands where it stopped.
   readonly property bool running: busy && visible && !Look.prefs.calm

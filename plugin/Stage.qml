@@ -21,6 +21,10 @@ PanelWindow {
   property real cardHeight: 400
   // Where its middle sits, from the top.
   property real level: 0.5
+  // The light that goes into the glass as it opens: how much, and from where. Without a place it comes from under it.
+  property real air: 0.42
+  property var airFrom: null
+  function breathe() { breath.puff() }
   property real radius: Look.panelRadius
   readonly property real t: grow.value
   readonly property alias card: pane
@@ -50,6 +54,7 @@ PanelWindow {
   // The first frame of a new window is slow; the movement waits for it.
   property bool away: false
   FrameAnimation { property int seen: 0; running: stage.open && !stage.away; onRunningChanged: seen = 0; onTriggered: if (++seen > 14 || stage.backingWindowVisible) stage.away = true }
+  onAwayChanged: if (away && !brought) breath.puff()
   Spring { id: wide; target: stage.cardWidth; kind: Pace.move; rest: 0.1 }
   Spring { id: tall; target: stage.cardHeight; kind: Pace.move; rest: 0.1 }
   MouseArea { anchors.fill: parent; onPressed: stage.dismissed() }
@@ -75,6 +80,7 @@ PanelWindow {
     opacity: { if (stage.rooted) return Math.max(least, Math.min(1, k * 9)); var m = Math.min(1, Math.max(0, grow.value * 1.9)); return Math.max(least, m < 0.34 ? m * m / 0.34 : m) }
     Tips {}
     Glass { anchors.fill: parent; radius: stage.radius; tint: Look.panel; deep: true }
+    Breath { id: breath; anchors.fill: parent; radius: stage.radius; open: stage.open; keeps: false; power: stage.air; span: 1300; origin: stage.airFrom || Qt.point(width / 2, height + 60) }
     MouseArea { anchors.fill: parent }
     // What is in it comes with the second frame: the first has only the glass to draw, and is there sooner.
     Soft { amount: 1 - grow.value; opacity: stage.open && !stage.away ? 0 : Math.max(0, Math.min(1, stage.rooted ? grow.value * 2.4 - 0.2 : grow.value * 1.6 - 0.35)); anchors.fill: parent; Item { id: inside; anchors.fill: parent; clip: true } }

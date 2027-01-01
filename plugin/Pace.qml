@@ -20,6 +20,8 @@ QtObject {
   readonly property var pop: [24, 0.52]
   // What is thrown up and falls back: an icon that hops.
   readonly property var hop: [26, 0.4]
+  // The same, kept low: an icon that says it heard.
+  readonly property var skip: [22, 0.56]
   // Changes place or size.
   readonly property var move: [24, 0.84]
   // Comes out of what called it, and goes back into it. Leaving is always the shorter of the two.
