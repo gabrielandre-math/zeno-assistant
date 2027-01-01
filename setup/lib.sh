@@ -1,6 +1,7 @@
 # What install, uninstall and doctor share. Loaded by them, never run by itself.
 name=zeno title="Zeno Assistant" id=io.github.gabrielandre-math.zeno-assistant
 omarchy=${OMARCHY_PATH:-/usr/share/omarchy}
+export OMARCHY_PATH=$omarchy             # not set when one comes in through ssh
 config=$HOME/.config
 own=$config/omarchy/$name                 # settings and the Hyprland files
 share=$HOME/.local/share/$name            # windows and programs
