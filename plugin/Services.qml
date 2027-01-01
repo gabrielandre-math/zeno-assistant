@@ -54,11 +54,11 @@ QtObject {
   readonly property int fresh: said.filter(function(j) { return j.auto && !services.going(j) && j.cause && j.at > services.seen }).length
 
   // ---- how the computer has been, from its record; asked for by whoever shows it, at most each nine minutes
-  property var past: ({ score: -1, found: null, heat: [], read: 0 })
-  function recall() { if (Date.now() - past.read > 540000 && !recalling.running) recalling.running = true }
+  property var past: ({ score: -1, found: null, heat: [], apps: [], read: 0 })
+  function recall(soon) { if (Date.now() - past.read > (soon ? 60000 : 540000) && !recalling.running) recalling.running = true }
   readonly property Process recalling: Process {
     command: [Quickshell.env("HOME") + "/.local/share/zeno/zeno-core", "sentinel", "history"]
-    stdout: StdioCollector { onStreamFinished: { try { var d = JSON.parse(text); services.past = { score: d.score, found: d.found[0] || null, heat: d.day.map(function(o) { return o.heat ? o.heat[0] : 0 }).filter(Boolean), read: Date.now() } } catch (e) {} } }
+    stdout: StdioCollector { onStreamFinished: { try { var d = JSON.parse(text); services.past = { score: d.score, found: d.found[0] || null, heat: d.day.map(function(o) { return o.heat ? o.heat[0] : 0 }).filter(Boolean), apps: d.apps || [], read: Date.now() } } catch (e) {} } }
   }
 
   // ---- the things it brought in the last day and nobody has dealt with
@@ -137,7 +137,7 @@ QtObject {
   // ---- talking instead of writing, through the dictation of the system
   property bool dictates: false
   property bool hearing: false
-  function dictate() { Quickshell.execDetached(["voxtype", "record", "toggle"]); listening.restart() }
+  function dictate() { if (!hearing) Store.sound("assistant-listens"); Quickshell.execDetached(["voxtype", "record", "toggle"]); listening.restart() }
   readonly property Process dictation: Process { running: true; command: ["bash", "-c", "command -v voxtype >/dev/null && systemctl --user -q is-active voxtype"]; onExited: function(code) { services.dictates = code === 0 } }
   readonly property Process state_: Process { id: ear; command: ["voxtype", "status"]; stdout: StdioCollector { onStreamFinished: services.hearing = /record/i.test(text) } }
   readonly property Timer listening: Timer { interval: 500; repeat: true; onTriggered: { if (!ear.running) ear.running = true; if (!services.talking && !services.hearing) stop() } }
@@ -146,5 +146,5 @@ QtObject {
   function linked(s) {
     return String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/https:\/\/[^\s"'<>()]+[^\s"'<>().,;:]/g, function(u) { return "<a href=\"" + u + "\">" + u + "</a>" }).replace(/\n/g, "<br>")
   }
-  function when(at) { var d = new Date(at * 1000), now = new Date(); return (d.toDateString() === now.toDateString() ? "" : Qt.formatDate(d, "dd/MM") + ", ") + Qt.formatTime(d, "HH:mm") }
+  function when(at) { var d = new Date(at * 1000), now = new Date(); return (d.toDateString() === now.toDateString() ? "" : Qt.formatDate(d, Look.shortDay) + ", ") + Qt.formatTime(d, "HH:mm") }
 }

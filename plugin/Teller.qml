@@ -92,7 +92,7 @@ Item {
   implicitHeight: wide ? 58 + stage + 26 + 36 + 16 : 62
 
   // One face goes before the other comes.
-  Item { id: face; property real value: teller.wide ? 1 : 0; Behavior on value { NumberAnimation { duration: 260 } } }
+  Item { id: face; property real value: teller.wide ? 1 : 0; Behavior on value { NumberAnimation { duration: Pace.turn } } }
 
   // ---- who speaks
   Item {
@@ -135,9 +135,9 @@ Item {
   Item {
     id: window
     y: 58; width: parent.width; height: teller.stage; clip: true
-    opacity: teller.wide ? 1 : 0; visible: opacity > 0; Behavior on opacity { NumberAnimation { duration: teller.wide ? 260 : 100 } }
-    Spring { id: walk; target: teller.at; frequency: 13; damping: 0.86 }
-    component Pill: Press { property alias text: say.text; property bool strong: false; property real most: 400; width: Math.min(most, say.implicitWidth + 24); height: 26; radius: 13; base: strong ? Look.accent : Look.fill; hover: strong ? Qt.lighter(Look.accent, 1.1) : Look.fillHover; activeFocusOnTab: false; Label { id: say; x: 12; width: parent.width - 24; height: parent.height; horizontalAlignment: Text.AlignHCenter; font.pixelSize: 11; font.weight: Font.DemiBold; color: parent.parent.strong ? Look.accentText : Look.text } }
+    opacity: teller.wide ? 1 : 0; visible: opacity > 0; Behavior on opacity { id: veil; NumberAnimation { duration: veil.targetValue > 0 ? 260 : 100 } }
+    Spring { id: walk; target: teller.at; kind: Pace.fill }
+    component Pill: Press { property alias text: say.text; property bool strong: false; property real most: 400; width: Math.min(most, say.implicitWidth + 24); height: 26; radius: 13; base: strong ? Look.accent : Look.fill; hover: strong ? Qt.lighter(Look.accent, 1.1) : Look.fillHover; Label { id: say; x: 12; width: parent.width - 24; height: parent.height; horizontalAlignment: Text.AlignHCenter; font.pixelSize: 11; font.weight: Font.DemiBold; color: parent.parent.strong ? Look.accentText : Look.text } }
     Repeater {
       model: ScriptModel { values: teller.slides }
       Item {
@@ -166,7 +166,7 @@ Item {
             // What there is to see, each one a step away.
             Row {
               visible: !more.visible; y: parent.height - 26; spacing: 5
-              component Tag: Press { id: tag; property string service: ""; property string mark: ""; property alias text: word.text; property color ink: Look.accent; signal to(); width: word.x + word.implicitWidth + 11; height: 26; radius: 13; base: Look.fill; activeFocusOnTab: false; onClicked: to()
+              component Tag: Press { id: tag; property string service: ""; property string mark: ""; property alias text: word.text; property color ink: Look.accent; signal to(); width: word.x + word.implicitWidth + 11; height: 26; radius: 13; base: Look.fill; onClicked: to()
                 ServiceMark { visible: tag.service !== ""; x: 9; anchors.verticalCenter: parent.verticalCenter; service: tag.service; size: 14 }
                 Symbol { visible: tag.mark !== ""; x: 9; anchors.verticalCenter: parent.verticalCenter; name: tag.mark; size: 14; color: tag.ink }
                 Label { id: word; x: 29; height: parent.height; font.pixelSize: 11; font.weight: Font.DemiBold; font.features: ({ tnum: 1 }) } }
@@ -230,7 +230,7 @@ Item {
   // ---- where it is, and talking to it
   Item {
     y: 58 + teller.stage; width: parent.width; height: 26 + 36
-    opacity: teller.wide ? 1 : 0; visible: opacity > 0; Behavior on opacity { NumberAnimation { duration: teller.wide ? 260 : 80 } }
+    opacity: teller.wide ? 1 : 0; visible: opacity > 0; Behavior on opacity { id: veilLow; NumberAnimation { duration: veilLow.targetValue > 0 ? 260 : 80 } }
     Row {
       anchors.horizontalCenter: parent.horizontalCenter; y: 3; visible: teller.count > 1
       Repeater {
@@ -242,25 +242,25 @@ Item {
           width: mark.width + 6; height: 20; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: { teller.at = index; teller.pass = 0 }
           Rectangle {
             id: mark
-            anchors.centerIn: parent; height: 5; radius: 2.5; color: dot.containsMouse ? Look.dim : Look.faint
-            width: dot.here ? 22 : 5; Behavior on width { NumberAnimation { duration: 260; easing.type: Easing.OutCubic } }
+            anchors.centerIn: parent; height: 5; radius: 2.5; color: dot.containsPress ? Look.text : dot.containsMouse ? Look.dim : Look.faint
+            width: dot.here ? 22 : 5; Behavior on width { NumberAnimation { duration: Pace.turn; easing.type: Easing.OutCubic } }
             Rectangle { height: 5; radius: 2.5; color: Look.accent; visible: dot.here; width: teller.walking ? Math.max(5, 22 * Math.min(1, teller.pass)) : 22 }
           }
         }
       }
     }
     Press {
-      x: teller.pad; y: 26; width: parent.width - teller.pad * 2; height: 36; radius: 18; base: Look.fill; activeFocusOnTab: false; onClicked: teller.wanted()
-      Label { x: 14; height: parent.height; width: parent.width - 28 - marks.width; font.pixelSize: 12; color: Look.dim; text: teller.t("say"); opacity: teller.open ? 0 : 1; Behavior on opacity { NumberAnimation { duration: 180 } } }
+      x: teller.pad; y: 26; width: parent.width - teller.pad * 2; height: 36; radius: 18; base: Look.fill; onClicked: teller.wanted()
+      Label { x: 14; height: parent.height; width: parent.width - 28 - marks.width; font.pixelSize: 12; color: Look.dim; text: teller.t("say"); opacity: teller.open ? 0 : 1; Behavior on opacity { NumberAnimation { duration: Pace.fade } } }
       Row {
         id: marks
-        opacity: teller.open ? 0 : 1; Behavior on opacity { NumberAnimation { duration: 180 } }
+        opacity: teller.open ? 0 : 1; Behavior on opacity { NumberAnimation { duration: Pace.fade } }
         anchors.right: parent.right; anchors.rightMargin: 12; anchors.verticalCenter: parent.verticalCenter; spacing: 7
         Repeater { model: Services.links.filter(function(l, i, all) { return l.state === "on" && Services.conf.links[l.key + " " + l.id] && all.findIndex(function(o) { return o.id === l.id && Services.conf.links[o.key + " " + o.id] }) === i }).slice(0, 5); ServiceMark { required property var modelData; service: modelData.id; size: 14 } }
       }
       Item {
         anchors.fill: parent; anchors.leftMargin: 14; anchors.rightMargin: 14
-        opacity: teller.open ? 1 : 0; visible: opacity > 0; Behavior on opacity { NumberAnimation { duration: 180 } }
+        opacity: teller.open ? 1 : 0; visible: opacity > 0; Behavior on opacity { NumberAnimation { duration: Pace.fade } }
         readonly property bool busy: Services.task !== ""
         Label { height: parent.height; width: parent.width - (parent.busy ? 34 : fine.visible ? 24 : 0); font.pixelSize: 12; text: parent.busy ? Services.task : Services.last ? Services.last.ask : teller.t("there"); color: parent.busy ? Look.text : Look.dim }
         Beat { visible: parent.busy && teller.open; on: visible; anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter }

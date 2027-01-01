@@ -58,7 +58,7 @@ Column {
   function when(r) {
     var days = r.days || [], names = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"], loc = Qt.locale(root.t("locale"))
     if (r.every > 0) return (r.until ? r.until + ", " : "") + (r.every % 60 ? root.t("each").replace("%1", r.every) : root.t("every").replace("%1", r.every / 60)).toLowerCase()
-    if (r.once) return Qt.formatDate(new Date(r.once + "T12:00"), "dd/MM") + ", " + r.at
+    if (r.once) return Qt.formatDate(new Date(r.once + "T12:00"), Look.shortDay) + ", " + r.at
     return (days.length ? days.map(function(d) { return loc.standaloneDayName((names.indexOf(d) + 1) % 7, Locale.ShortFormat).replace(".", "") }).join(", ") : root.t("daily")) + ", " + r.at
   }
   function connect(key, id) { adding = ""; if (key === "local") { Services.enter(id); return } page.terminal("link", "'" + tool + "' team assistant connect '" + key + "' '" + id.replace(/'/g, "") + "'") }
@@ -100,7 +100,7 @@ Column {
             width: parent.width; color: Look.text; selectionColor: Look.accent; selectedTextColor: Look.accentText; font.family: Look.font; font.pixelSize: 15; font.weight: Font.DemiBold; clip: true; maximumLength: 28
             text: root.conf.name || root.t("name")
             onEditingFinished: { var n = text.trim().replace(/[<>"\\]/g, ""); if (n !== root.conf.name && n !== root.t("name")) Services.set("name", n); focus = false }
-            HoverHandler { cursorShape: Qt.IBeamCursor }
+            EditMenu { anchors.fill: parent; edit: name }
             Rectangle { visible: name.activeFocus; y: parent.height + 1; width: Math.max(40, name.contentWidth); height: 1.5; color: Look.accent }
           }
           Pieces.Plain { width: parent.width; wrapMode: Text.Wrap; elide: Text.ElideNone; text: root.t("note") }
@@ -146,7 +146,7 @@ Column {
               readonly property var one: Services.routines[index] || ({ words: "", days: [], every: 0 })
               width: parent.width; height: 40
               Column { width: parent.width - 40; anchors.verticalCenter: parent.verticalCenter; spacing: 1; Label { width: parent.width; font.pixelSize: 13; text: habit.one.words } Pieces.Plain { width: parent.width; text: root.when(habit.one) } }
-              Press { anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; width: 28; height: 28; radius: 8; onClicked: Quickshell.execDetached([root.tool, "team", "assistant", "stop", habit.one.id]); Glyph { anchors.centerIn: parent; text: "󰅖"; font.pixelSize: 12; color: Look.dim } }
+              Press { tip: "stop"; anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; width: 28; height: 28; radius: 8; onClicked: Quickshell.execDetached([root.tool, "team", "assistant", "stop", habit.one.id]); Glyph { anchors.centerIn: parent; text: "󰅖"; font.pixelSize: 12; color: Look.dim } }
             }
           }
         }
@@ -161,7 +161,7 @@ Column {
               required property int index
               width: parent.width; height: Math.max(28, words.height + 8)
               Label { id: words; width: parent.width - 40; anchors.verticalCenter: parent.verticalCenter; wrapMode: Text.Wrap; elide: Text.ElideNone; font.pixelSize: 12; color: Look.dim; text: Services.notes[note.index] || "" }
-              Press { anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; width: 28; height: 28; radius: 8; onClicked: Quickshell.execDetached([root.tool, "team", "assistant", "forget", String(note.index)]); Glyph { anchors.centerIn: parent; text: "󰅖"; font.pixelSize: 12; color: Look.dim } }
+              Press { tip: "forget"; anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; width: 28; height: 28; radius: 8; onClicked: Quickshell.execDetached([root.tool, "team", "assistant", "forget", String(note.index)]); Glyph { anchors.centerIn: parent; text: "󰅖"; font.pixelSize: 12; color: Look.dim } }
             }
           }
         }
@@ -208,11 +208,11 @@ Column {
         width: parent.width; height: 48; radius: 12; hover: Look.fill
         onClicked: { root.shelfOpen = !root.shelfOpen; root.adding = "" }
         Label { x: 16; height: parent.height; text: root.t(page.busy === "link" ? "waiting" : "add") }
-        Glyph { anchors.right: parent.right; anchors.rightMargin: 16; height: parent.height; text: "󰅀"; font.pixelSize: 16; color: Look.dim; rotation: fold.value; Spring { id: fold; target: root.shelfOpen ? 180 : 0; frequency: 24; damping: 0.8; rest: 0.5 } }
+        Glyph { anchors.right: parent.right; anchors.rightMargin: 16; height: parent.height; text: "󰅀"; font.pixelSize: 16; color: Look.dim; rotation: fold.value; Spring { id: fold; target: root.shelfOpen ? 180 : 0; kind: Pace.move; rest: 0.5 } }
       }
       Item {
         width: parent.width; height: opening.value * (shelf.height + 14); clip: true; visible: height > 1
-        Spring { id: opening; target: root.shelfOpen ? 1 : 0; frequency: 22; damping: 0.92; rest: 0.002 }
+        Spring { id: opening; target: root.shelfOpen ? 1 : 0; kind: Pace.unfold; rest: 0.002 }
         Column {
           id: shelf
           x: 12; width: parent.width - 24; spacing: 10

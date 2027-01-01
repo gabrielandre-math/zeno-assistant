@@ -12,8 +12,9 @@ Item {
   property color ink: Look.accent
   property int pace: 2000
   property real slip: 0
-  onValuesChanged: if (visible && values.length > 1 && !Style.reduceMotion && !Look.prefs.calm) walk.restart()
-  NumberAnimation { id: walk; target: spark; property: "slip"; from: 1; to: 0; duration: spark.pace }
+  onValuesChanged: if (visible && values.length > 1 && !Style.reduceMotion && !Look.prefs.calm) slip = 1
+  // It walks half a pixel at a time: every frame of the monitor would show nothing more.
+  Timer { interval: 100; repeat: true; running: spark.slip > 0 && spark.visible; onTriggered: spark.slip = Math.max(0, spark.slip - interval / spark.pace) }
   clip: true
   readonly property var line: {
     var v = values, n = span - 1, out = []

@@ -22,5 +22,5 @@ Item {
       PathAngleArc { centerX: ring.width / 2; centerY: ring.height / 2; radiusX: ring.width / 2 - ring.thickness / 2; radiusY: radiusX; startAngle: -90; sweepAngle: 360 * sweep.value }
     }
   }
-  Spring { id: sweep; target: Math.max(0, Math.min(1, ring.value)); frequency: 9; damping: 0.95 }
+  Spring { id: sweep; target: Math.max(0, Math.min(1, ring.value)); kind: Pace.fill }
 }

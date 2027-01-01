@@ -55,6 +55,7 @@ Rectangle {
             Component.onCompleted: text = arg.words ? arg.v : JSON.stringify(arg.v)
             onTextChanged: if (arg.live && text !== arg.v) { var f = Object.assign({}, card.fresh); f[arg.modelData] = text; card.fresh = f }
           }
+          EditMenu { anchors.fill: value; edit: value }
         }
       }
     }

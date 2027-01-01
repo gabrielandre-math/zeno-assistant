@@ -7,6 +7,8 @@ import "."
 // How the computer has been: a mark, what takes from it, every measure over time and what was put right by itself.
 Flickable {
   id: page
+  Reel { id: reel_; flick: page }
+  readonly property alias reel: reel_
   required property var app
   property bool on: true
   property var d: null
@@ -23,7 +25,7 @@ Flickable {
   }
   contentHeight: sheet.height + 28
   clip: true; boundsBehavior: Flickable.StopAtBounds
-  C.ScrollBar.vertical: C.ScrollBar { policy: C.ScrollBar.AsNeeded }
+  C.ScrollBar.vertical: Rail {}
   onOnChanged: if (on) reading.running = true
   Component.onCompleted: if (on) reading.running = true
   Timer { interval: 300000; repeat: true; running: page.on; onTriggered: reading.running = true }
@@ -32,7 +34,7 @@ Flickable {
   // The question goes to the conversation, where the answer can be followed.
   function ask(f) { Services.send(app.t("health.ask").arg(f.title).arg(f.body || "")); Store.panelRequested("assistant", app.screen ? app.screen.name : "") }
 
-  Spring { id: arrive; target: page.on && page.d ? 1 : 0; frequency: 9; damping: 0.95 }
+  Spring { id: arrive; target: page.on && page.d ? 1 : 0; kind: Pace.fill }
   component Box: Item {
     id: box
     property int turn: 0
@@ -55,7 +57,7 @@ Flickable {
       Ring {
         x: 20; anchors.verticalCenter: parent.verticalCenter; width: 92; height: 92; thickness: 8; value: mark.value / 100
         color: !page.d ? Look.dim : page.d.score < 60 ? Look.crit : page.d.score < 80 ? Look.warn : Look.accent
-        Spring { id: mark; target: page.d ? Math.max(0, page.d.score) : 0; frequency: 7; damping: 1; rest: 0.3 }
+        Spring { id: mark; target: page.d ? Math.max(0, page.d.score) : 0; kind: Pace.drift; rest: 0.3 }
         Label { anchors.centerIn: parent; text: Math.round(mark.value); font.family: Look.display; font.pixelSize: 32; font.weight: Font.Medium; font.features: ({ tnum: 1 }) }
       }
       Column {
@@ -72,7 +74,7 @@ Flickable {
             Rectangle { y: 7; width: 4; height: 30; radius: 2; color: reason.modelData.weight >= 12 ? Look.crit : Look.warn }
             Label { x: 14; y: 4; height: 20; width: help.x - x - 12; font.weight: Font.DemiBold; text: reason.modelData.title }
             Label { x: 14; y: 23; height: 18; width: help.x - x - 12; font.pixelSize: 12; color: Look.dim; text: reason.modelData.body || "" }
-            Press { id: help; visible: Services.on; anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; width: helpWord.implicitWidth + 26; height: 32; radius: 10; base: Look.fill; onClicked: page.ask(reason.modelData); Label { id: helpWord; anchors.centerIn: parent; text: page.app.t("health.fix"); font.weight: Font.Medium } }
+            Act { id: help; visible: Services.on; anchors.right: parent.right; anchors.verticalCenter: parent.verticalCenter; pad: 26; height: 32; radius: 10; base: Look.fill; size: 13; weight: Font.Medium; text: page.app.t("health.fix"); onClicked: page.ask(reason.modelData) }
           }
         }
       }

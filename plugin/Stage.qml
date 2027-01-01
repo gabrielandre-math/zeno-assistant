@@ -38,16 +38,20 @@ PanelWindow {
   WlrLayershell.namespace: "zeno"
   WlrLayershell.layer: WlrLayer.Overlay
   WlrLayershell.keyboardFocus: !open ? WlrKeyboardFocus.None : primed ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.Exclusive
-  onOpenChanged: if (!open) away = false; else { if (brought) { away = true; grow.jump(1) } primed = false; prime.restart(); tall.jump(cardHeight); wide.jump(cardWidth); Qt.callLater(function() { if (stage.open && stage.focusItem) stage.focusItem.forceActiveFocus() }) }
+  onOpenChanged: if (!open) { if (!away) grow.jump(0); away = false } else {
+    // Its first frame is already on the way: one that shows nothing would be time lost.
+    if (brought) { away = true; grow.jump(1) } else if (!held && grow.value < 0.1) grow.value = 0.1
+    primed = false; prime.restart(); tall.jump(cardHeight); wide.jump(cardWidth); Qt.callLater(function() { if (stage.open && stage.focusItem) stage.focusItem.forceActiveFocus() })
+  }
   // Exclusive until the keyboard is really here: a window that takes long to come up used to let go before it had it.
   Timer { id: prime; property int tries: 0; interval: 60; repeat: true; onRunningChanged: tries = 0; onTriggered: if ((++tries > 1 && here.Window.active) || tries > 25) { stop(); stage.primed = true } }
   Item { id: here }
-  Spring { id: grow; target: stage.open && !stage.held && stage.away ? 1 : 0; frequency: stage.open ? 20 : 25; damping: stage.open ? 0.76 : 0.96 }
+  Spring { id: grow; target: stage.open && !stage.held && stage.away ? 1 : 0; kind: stage.open ? Pace.open : Pace.close }
   // The first frame of a new window is slow; the movement waits for it.
   property bool away: false
-  FrameAnimation { property int seen: 0; running: stage.open && !stage.away; onRunningChanged: seen = 0; onTriggered: if (++seen > 14 || (seen > 1 && stage.backingWindowVisible)) stage.away = true }
-  Spring { id: wide; target: stage.cardWidth; frequency: 26; damping: 0.82; rest: 0.1 }
-  Spring { id: tall; target: stage.cardHeight; frequency: 26; damping: 0.82; rest: 0.1 }
+  FrameAnimation { property int seen: 0; running: stage.open && !stage.away; onRunningChanged: seen = 0; onTriggered: if (++seen > 14 || stage.backingWindowVisible) stage.away = true }
+  Spring { id: wide; target: stage.cardWidth; kind: Pace.move; rest: 0.1 }
+  Spring { id: tall; target: stage.cardHeight; kind: Pace.move; rest: 0.1 }
   MouseArea { anchors.fill: parent; onPressed: stage.dismissed() }
   // A window that opens is what the person wants to see now.
   Connections { target: Store; function onWindowCame(name) { if (stage.open && stage.primed && stage.screen && stage.screen.name === name) stage.dismissed() } }
@@ -66,9 +70,13 @@ PanelWindow {
     x: stage.rooted ? from.x + (endX - from.x) * k : endX
     y: stage.rooted ? from.y + (endY - from.y) * k : endY + (1 - k) * 14
     scale: stage.rooted ? 1 : 0.82 + 0.18 * grow.value
-    opacity: { if (stage.rooted) return Math.max(0, Math.min(1, k * 9)); var m = Math.min(1, Math.max(0, grow.value * 1.9)); return m < 0.34 ? m * m / 0.34 : m }
+    // The glass is there in the very first frame, and the movement goes on from it: whoever asked sees at once that it was heard.
+    readonly property real least: stage.open && !stage.held ? 0.34 : 0
+    opacity: { if (stage.rooted) return Math.max(least, Math.min(1, k * 9)); var m = Math.min(1, Math.max(0, grow.value * 1.9)); return Math.max(least, m < 0.34 ? m * m / 0.34 : m) }
+    Tips {}
     Glass { anchors.fill: parent; radius: stage.radius; tint: Look.panel; deep: true }
     MouseArea { anchors.fill: parent }
-    Soft { amount: 1 - grow.value; opacity: Math.max(0, Math.min(1, stage.rooted ? grow.value * 2.4 - 0.2 : grow.value * 1.6 - 0.35)); anchors.fill: parent; Item { id: inside; anchors.fill: parent; clip: true } }
+    // What is in it comes with the second frame: the first has only the glass to draw, and is there sooner.
+    Soft { amount: 1 - grow.value; opacity: stage.open && !stage.away ? 0 : Math.max(0, Math.min(1, stage.rooted ? grow.value * 2.4 - 0.2 : grow.value * 1.6 - 0.35)); anchors.fill: parent; Item { id: inside; anchors.fill: parent; clip: true } }
   }
 }

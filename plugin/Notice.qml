@@ -62,14 +62,16 @@ PanelWindow {
   margins { right: left ? 0 : side; left: left ? side : 0; bottom: Store.edge === "bottom" ? Store.band : 0 }
   readonly property real wide: 396
   implicitWidth: wide + 60; implicitHeight: Math.min(760, (screen ? screen.height : 1080) - 60)
-  mask: Region { item: open ? card : null }
+  // What a field shows over the card.
+  property Item over: null
+  mask: Region { item: open ? card : null; Region { item: notice.over } }
   WlrLayershell.namespace: "zeno"
   WlrLayershell.layer: WlrLayer.Overlay
   WlrLayershell.keyboardFocus: open && (over.hovered || say.input.activeFocus) ? WlrKeyboardFocus.OnDemand : WlrKeyboardFocus.None
-  HyprlandWindow.visibleMask: Region { x: card.x - 30; y: card.y - 30; width: card.width + 60; height: card.height + 60 }
+  HyprlandWindow.visibleMask: Region { x: card.x - 30; y: card.y - 30; width: card.width + 60; height: card.height + 60; Region { item: notice.over } }
 
-  Spring { id: come; target: notice.open ? 1 : 0; frequency: notice.open ? 15 : 22; damping: notice.open ? 0.74 : 0.96 }
-  Spring { id: tall; target: Math.min(inside.height, notice.height - 40); frequency: 24; damping: 0.86; rest: 0.1 }
+  Spring { id: come; target: notice.open ? 1 : 0; kind: notice.open ? Pace.open : Pace.close }
+  Spring { id: tall; target: Math.min(inside.height, notice.height - 40); kind: Pace.move; rest: 0.1 }
 
   Item {
     id: card
@@ -79,18 +81,24 @@ PanelWindow {
     opacity: Math.max(0, Math.min(1, come.value * 1.5)) * (1 - Math.min(0.7, Math.abs(pull) / 260)); scale: 0.94 + 0.06 * come.value
     transformOrigin: notice.left ? Item.BottomLeft : Item.BottomRight
     HoverHandler { id: over }
+    Tips {}
     // Pulled to the side, it goes.
     DragHandler {
+      id: pulls
       target: null; yAxis.enabled: false; xAxis.enabled: true; grabPermissions: PointerHandler.CanTakeOverFromAnything
       dragThreshold: 14
-      onActiveTranslationChanged: if (active) card.pull = notice.left ? Math.min(0, activeTranslation.x) : Math.max(0, activeTranslation.x)
-      onActiveChanged: if (!active) { if (Math.abs(card.pull) > 90) notice.close(); back.jump(card.pull); back.running = true }
+      property bool spent: false
+      onActiveTranslationChanged: if (active && !spent) card.pull = notice.left ? Math.min(0, activeTranslation.x) : Math.max(0, activeTranslation.x)
+      onActiveChanged: if (active) spent = false; else if (!spent) { if (Math.abs(card.pull) > 90) notice.close(); back.jump(card.pull); back.running = true }
+      property Connections fled: Connections { target: Store; function onEscaped() { if (pulls.active && !pulls.spent) { pulls.spent = true; back.jump(card.pull); back.running = true } } }
     }
-    Spring { id: back; target: 0; frequency: 24; damping: 0.8; rest: 0.2; onValueChanged: card.pull = value }
+    Spring { id: back; target: 0; kind: Pace.move; rest: 0.2; onValueChanged: card.pull = value }
     Glass { anchors.fill: parent; radius: 24; tint: Look.panel; deep: true }
     Aura { radius: 24; busy: notice.open && (notice.going || notice.following); calling: true }
 
     Flickable {
+      id: page
+      Reel { flick: page }
       anchors.fill: parent; clip: true; contentHeight: inside.height; interactive: inside.height > height + 1; boundsBehavior: Flickable.StopAtBounds
       Column {
         id: inside
@@ -99,7 +107,7 @@ PanelWindow {
           x: 18; width: parent.width - 32; height: 26
           Sigil { id: logo; anchors.verticalCenter: parent.verticalCenter; size: 21; busy: notice.going || notice.following; calling: true }
           Label { x: 31; height: parent.height; width: parent.width - x - 40; font.pixelSize: 12; font.weight: Font.DemiBold; text: notice.job && notice.job.kind !== "ask" && notice.job.title ? notice.job.title : Services.name }
-          Press { anchors.right: parent.right; width: 26; height: 26; radius: 13; activeFocusOnTab: false; onClicked: notice.away(); Glyph { anchors.centerIn: parent; text: "󰅖"; font.pixelSize: 12; color: Look.dim } }
+          Press { tip: "close"; anchors.right: parent.right; width: 26; height: 26; radius: 13; onClicked: notice.away(); Glyph { anchors.centerIn: parent; text: "󰅖"; font.pixelSize: 12; color: Look.dim } }
         }
         Row { visible: notice.going || notice.following; x: 18; spacing: 10; Beat { anchors.verticalCenter: parent.verticalCenter } Label { font.pixelSize: 12; color: Look.dim; text: notice.t(notice.going && notice.job.state !== "working" ? notice.job.state : "step." + (notice.going && notice.job.step || "read")) } }
         Said {

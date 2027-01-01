@@ -6,7 +6,8 @@ import qs.Commons
 Item {
   id: soft
   property real amount: 0
-  layer.enabled: amount > 0.004 && !Style.reduceMotion
+  // Not before it can be seen: the first frame of a window has enough to do.
+  layer.enabled: amount > 0.004 && opacity > 0 && !Style.reduceMotion
   layer.smooth: true
   layer.effect: MultiEffect { autoPaddingEnabled: false; blurEnabled: true; blurMax: 32; blur: Math.max(0, Math.min(1, soft.amount)) }
 }

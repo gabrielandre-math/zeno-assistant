@@ -48,7 +48,7 @@ Item {
   readonly property int at: { if (!area.containsMouse || !line.length) return -1; var t = t0 + (t1 - t0) * area.mouseX / plot.width, best = 0; for (var i = 1; i < line.length; i++) if (Math.abs(line[i][0] - t) < Math.abs(line[best][0] - t)) best = i; return best }
   readonly property var one: line.length ? line[at < 0 ? line.length - 1 : at] : null
   function written(v) { var d = Math.abs(v) >= 100 || Math.round(v * 10) % 10 === 0 ? 0 : 1; return Store.locale.toString(Number(v), "f", d) + (unit === "%" || unit === "°C" ? "" : " ") + unit }
-  function when(t) { var d = new Date(t * 1000); return t1 - t0 > 172800 ? Qt.formatDate(d, "dd/MM") + (step < 80000 ? " " + Qt.formatTime(d, "HH:mm") : "") : Qt.formatTime(d, "HH:mm") }
+  function when(t) { var d = new Date(t * 1000); return t1 - t0 > 172800 ? Qt.formatDate(d, Look.shortDay) + (step < 80000 ? " " + Qt.formatTime(d, "HH:mm") : "") : Qt.formatTime(d, "HH:mm") }
 
   Item {
     id: head

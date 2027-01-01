@@ -30,8 +30,8 @@ ShaderEffect {
   property color two: plain.a ? plain : near(0.14)
   property color three: plain.a ? plain : near(-0.12)
   property color spark: Look.pale ? Look.text : "#ffffff"
-  Spring { id: lamp; target: sigil.busy ? 1 : 0; frequency: 7; damping: 0.98; rest: 0.004 }
-  Spring { id: heart; target: sigil.calling ? 1 : 0; frequency: 8; damping: 0.6; rest: 0.004 }
+  Spring { id: lamp; target: sigil.busy ? 1 : 0; kind: Pace.drift; rest: 0.004 }
+  Spring { id: heart; target: sigil.calling ? 1 : 0; kind: Pace.arrive; rest: 0.004 }
   NumberAnimation on drawn { running: sigil.draws && !sigil.still && sigil.visible; from: 0; to: 1; duration: 1100; easing.type: Easing.InOutCubic }
   // It goes on turning until the light is out, and stops where it is.
   readonly property bool turning: visible && !still && (busy || lamp.value > 0.02)

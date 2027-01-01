@@ -23,7 +23,7 @@ ShaderEffect {
   property color one: near(0)
   property color two: near(0.13)
   property color three: near(-0.13)
-  Spring { id: strength; target: aura.busy || aura.lit ? 1 : aura.calling ? 0.72 : 0.34; frequency: 9; damping: 0.95; rest: 0.004 }
+  Spring { id: strength; target: aura.busy || aura.lit ? 1 : aura.calling ? 0.72 : 0.34; kind: Pace.fill; rest: 0.004 }
   // It goes around with the slow clock, and stands where it stopped.
   readonly property bool running: busy && visible && !Look.prefs.calm
   property real from: 0

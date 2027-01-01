@@ -1,39 +1,56 @@
+Act 1.0 Act.qml
 Agents 1.0 Agents.qml
 Approval 1.0 Approval.qml
 Assistant 1.0 Assistant.qml
 Aura 1.0 Aura.qml
 BarWidget 1.0 BarWidget.qml
 Beat 1.0 Beat.qml
+Caps 1.0 Caps.qml
 Chart 1.0 Chart.qml
 Chip 1.0 Chip.qml
+Choices 1.0 Choices.qml
 Crashes 1.0 Crashes.qml
+Crisp 1.0 Crisp.qml
 Deck 1.0 Deck.qml
 Drawer 1.0 Drawer.qml
+EditMenu 1.0 EditMenu.qml
 Field 1.0 Field.qml
 Figure 1.0 Figure.qml
 FileFace 1.0 FileFace.qml
+Flip 1.0 Flip.qml
 Follow 1.0 Follow.qml
 GadgetAide 1.0 GadgetAide.qml
+Give 1.0 Give.qml
 Glass 1.0 Glass.qml
 Glyph 1.0 Glyph.qml
+Halo 1.0 Halo.qml
 Health 1.0 Health.qml
 Label 1.0 Label.qml
+Lift 1.0 Lift.qml
 Line 1.0 Line.qml
 Link 1.0 Link.qml
 singleton Look 1.0 Look.qml
 Matter 1.0 Matter.qml
+MenuLine 1.0 MenuLine.qml
 Notice 1.0 Notice.qml
 Options 1.0 Options.qml
 singleton Pace 1.0 Pace.qml
+singleton Pen 1.0 Pen.qml
 Perch 1.0 Perch.qml
 Pieces 1.0 Pieces.qml
+Pop 1.0 Pop.qml
 Press 1.0 Press.qml
+Pull 1.0 Pull.qml
+Rail 1.0 Rail.qml
+Reel 1.0 Reel.qml
 Ring 1.0 Ring.qml
+Roll 1.0 Roll.qml
 RoundImage 1.0 RoundImage.qml
 Said 1.0 Said.qml
 Segments 1.0 Segments.qml
 ServiceMark 1.0 ServiceMark.qml
 singleton Services 1.0 Services.qml
+Sight 1.0 Sight.qml
 Sigil 1.0 Sigil.qml
 Slab 1.0 Slab.qml
 Soft 1.0 Soft.qml
@@ -42,7 +59,10 @@ Splash 1.0 Splash.qml
 Spring 1.0 Spring.qml
 Stage 1.0 Stage.qml
 singleton Store 1.0 Store.qml
+singleton Strokes 1.0 Strokes.qml
 Symbol 1.0 Symbol.qml
 Talk 1.0 Talk.qml
 Teller 1.0 Teller.qml
+Tips 1.0 Tips.qml
+Turning 1.0 Turning.qml
 Words 1.0 Words.qml

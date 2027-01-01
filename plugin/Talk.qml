@@ -20,7 +20,7 @@ Stage {
   function anew() { Services.anew(); ask.input.forceActiveFocus() }
 
   // While this is in sight the answers do not come as notices too.
-  FileView { id: sight; path: Services.state + "in-sight.txt"; printErrors: false }
+  Sight { id: sight }
   Timer { interval: 15000; running: talk.open; repeat: true; triggeredOnStart: true; onTriggered: { sight.setText(String(Math.floor(Date.now() / 1000))); Services.look() } }
   onOpenChanged: { Services.talking = open; if (!open && screen) Store.settleSeat(screen.name); if (!open) Services.left = Math.floor(Date.now() / 1000); if (open) Qt.callLater(function() { Store.returning = false }); if (!open) Services.chosen = null; if (open) { view.follow(); attached.reload(); talk.bring(attached.text().trim()) } else { sight.setText("0"); words = ""; picture = "" } }
   Component.onDestruction: if (open) Services.talking = false
@@ -48,7 +48,7 @@ Stage {
   signal agreed(string id, int at)
 
   component Plain: Label { font.pixelSize: 11; color: Look.dim }
-  Aura { radius: talk.radius; busy: Services.busy > 0 && talk.open; opacity: Services.busy > 0 ? 1 : 0; visible: opacity > 0; Behavior on opacity { NumberAnimation { duration: 260 } } }
+  Aura { radius: talk.radius; busy: Services.busy > 0 && talk.open; opacity: Services.busy > 0 ? 1 : 0; visible: opacity > 0; Behavior on opacity { NumberAnimation { duration: Pace.turn } } }
 
   // ---- who is here
   Item {
@@ -64,8 +64,8 @@ Stage {
       anchors.right: parent.right; anchors.rightMargin: 14; anchors.verticalCenter: parent.verticalCenter; spacing: 4
       Chip { visible: talk.said.length > 0; base: "transparent"; text: talk.t("anew"); onClicked: talk.anew() }
       Chip { base: "transparent"; text: talk.t("setup"); onClicked: talk.setup() }
-      Press { width: 32; height: 32; radius: 16; activeFocusOnTab: false; onClicked: talk.tucked(); Glyph { anchors.centerIn: parent; text: "󰖰"; font.pixelSize: 13; color: Look.dim } }
-      Press { width: 32; height: 32; radius: 16; activeFocusOnTab: false; onClicked: talk.dismissed(); Glyph { anchors.centerIn: parent; text: "󰅖"; font.pixelSize: 13; color: Look.dim } }
+      Press { tip: "tuck"; width: 32; height: 32; radius: 16; onClicked: talk.tucked(); Glyph { anchors.centerIn: parent; text: "󰖰"; font.pixelSize: 13; color: Look.dim } }
+      Press { tip: "close"; width: 32; height: 32; radius: 16; onClicked: talk.dismissed(); Glyph { anchors.centerIn: parent; text: "󰅖"; font.pixelSize: 13; color: Look.dim } }
     }
     Rectangle { anchors.bottom: parent.bottom; x: 22; width: parent.width - 44; height: 1; color: Look.line }
   }
@@ -91,128 +91,141 @@ Stage {
     }
   }
 
-  ListView {
+  Flickable {
     id: view
     visible: talk.said.length > 0
     anchors { left: parent.left; right: parent.right; top: topic.bottom; bottom: foot.top; topMargin: topic.visible ? 6 : 1; leftMargin: 22; rightMargin: 22 }
-    clip: true; boundsBehavior: Flickable.StopAtBounds; cacheBuffer: 2000; spacing: 22
-    topMargin: 10; bottomMargin: 10
-    verticalLayoutDirection: ListView.BottomToTop
-    model: talk.said.length
-    // The last thing said is what is in sight: when it opens, and while answers arrive and grow. Going up by hand lets go of it,
-    // and coming back down takes it again.
+    clip: true; boundsBehavior: Flickable.StopAtBounds
+    topMargin: 10; bottomMargin: 10; contentHeight: lines.height
+    // The last thing said is what is in sight: when it opens, and while answers arrive and grow. Going up lets go of it, and
+    // what is being read then stays where it is, whatever comes below or leaves above; coming back down takes it again.
     property bool last: true
-    readonly property real end: originY + contentHeight + bottomMargin - height
-    function follow() { last = true; settle.restart(); toEnd() }
-    function toEnd() { if (!last || moving || count === 0) return; positionViewAtBeginning(); if (contentHeight + topMargin + bottomMargin > height) contentY = end }
-    onContentHeightChanged: Qt.callLater(toEnd)
-    onOriginYChanged: Qt.callLater(toEnd)
-    onHeightChanged: Qt.callLater(toEnd)
-    onMovementEnded: last = contentY > end - 24
-    Timer { id: settle; interval: 60; repeat: true; property int n: 0; onRunningChanged: n = 0; onTriggered: { view.toEnd(); if (++n > 9) stop() } }
-    delegate: Column {
-      id: row
-      required property int index
-      readonly property var job: talk.said[index] || ({ id: "", state: "", kind: "" })
-      readonly property bool going: Services.going(job)
-      readonly property string more: job.details || ""
-      property bool wide: false
-      width: view.width; spacing: 10
-
-      // What the person said
-      Item {
-        visible: row.job.kind !== "brief" && row.job.kind !== "news"; width: parent.width; height: visible ? mine.height : 0
-        Rectangle {
-          id: mine
-          anchors.right: parent.right; width: Math.min(parent.width * 0.82, asked.implicitWidth + 30); height: asked.height + 18; radius: 16; color: Look.fillHover
-          Label { id: asked; x: 15; y: 9; width: Math.min(implicitWidth, row.width * 0.82 - 30); wrapMode: Text.Wrap; elide: Text.ElideNone; text: row.job.ask || talk.t("kind." + row.job.kind) }
-        }
-      }
-      Plain { visible: row.job.kind === "brief" || row.job.kind === "news"; font.pixelSize: 12; text: talk.t(row.job.kind) + ", " + Services.when(row.job.began || 0) }
-
-      // What each account is at
-      Row { visible: row.going && !(row.job.parts || []).length; spacing: 10; Beat { anchors.verticalCenter: parent.verticalCenter; on: row.going } Label { font.pixelSize: 12; color: Look.dim; text: talk.t(row.job.state === "working" ? "step." + (row.job.step || "read") : row.job.state) } }
-      Column {
-        visible: row.going && (row.job.parts || []).length > 0; width: parent.width; spacing: 6
-        Repeater {
-          model: (row.job.parts || []).length
-          Rectangle {
-            id: part
-            required property int index
-            readonly property var one: (row.job.parts || [])[index] || ({ ids: [], step: "", who: "", what: "" })
-            readonly property bool over: one.step === "done" || one.step === "failed"
-            width: row.width; height: 42; radius: 12; color: Look.fill
-            Row {
-              x: 12; anchors.verticalCenter: parent.verticalCenter; spacing: 10
-              Repeater { model: part.one.ids; ServiceMark { required property string modelData; service: modelData; size: 18; anchors.verticalCenter: parent.verticalCenter } }
-              Symbol { visible: !part.one.ids.length; name: part.one.desk ? "cpu" : "wired"; size: 16; color: Look.dim; anchors.verticalCenter: parent.verticalCenter }
-              Label { text: part.one.what || talk.t("web"); anchors.verticalCenter: parent.verticalCenter }
-              Plain { text: part.one.who || ""; anchors.verticalCenter: parent.verticalCenter }
-            }
-            Row {
-              anchors.right: parent.right; anchors.rightMargin: 14; anchors.verticalCenter: parent.verticalCenter; spacing: 10
-              Plain { text: talk.t("step." + part.one.step); color: part.one.step === "failed" ? Look.warn : Look.dim; anchors.verticalCenter: parent.verticalCenter }
-              Beat { visible: !part.over; on: !part.over; anchors.verticalCenter: parent.verticalCenter }
-              Glyph { visible: part.one.step === "done"; text: "󰄬"; font.pixelSize: 14; color: Look.accent; anchors.verticalCenter: parent.verticalCenter }
-            }
-          }
-        }
-        Row { visible: row.job.step === "write"; spacing: 10; Beat { anchors.verticalCenter: parent.verticalCenter } Label { font.pixelSize: 12; color: Look.dim; text: talk.t("step.join") } }
-      }
-
-      // The answer
-      Said { visible: !row.going && said !== ""; font.pixelSize: 14; color: row.job.state === "failed" ? Look.warn : Look.text; said: (row.job.state === "failed" ? talk.t("failed") : row.job.state === "cancelled" ? talk.t("cancelled") : row.job.cause || "") }
-      Said { visible: !row.going && said !== ""; said: row.job.did || "" }
-      Column {
-        visible: !row.going && (row.job.shows || []).length > 0; width: parent.width; spacing: 8
-        Repeater { model: (row.job.shows || []).length; Figure { required property int index; one: (row.job.shows || [])[index] || ({}) } }
-      }
-      Column {
-        visible: !row.going && (row.job.items || []).length > 0; width: parent.width; spacing: 2
-        Repeater { model: (row.job.items || []).length; Matter { required property int index; one: (row.job.items || [])[index] || ({}); onWent: talk.dismissed(); onAsked: function(text) { talk.send(text) } } }
-      }
-      Item {
-        visible: !row.going && row.more !== ""; width: parent.width; height: Math.min(rest.height, row.wide || rest.height < 330 ? rest.height : 260); clip: true
-        Said { id: rest; color: Qt.tint(Look.dim, Qt.alpha(Look.text, 0.4)); said: row.more }
-      }
-      Chip { visible: !row.going && rest.height >= 330; x: -10; base: "transparent"; text: talk.t(row.wide ? "less" : "more"); onClicked: row.wide = !row.wide }
-
+    property Item held: null
+    property real off: 0
+    // Asked each time: what changes calls these before the bindings have followed.
+    function end() { return Math.max(-topMargin, contentHeight + bottomMargin - height) }
+    function follow() { last = true; reel.stop(); toEnd() }
+    function toEnd() { if (moving || reel.going) return; if (last) contentY = end(); else if (held) contentY = Math.max(-topMargin, Math.min(end(), held.y + off)) }
+    function hold() { last = reel.aim > end() - 24; held = last ? null : lines.childAt(1, Math.max(0, contentY)); off = held ? contentY - held.y : 0 }
+    onContentHeightChanged: toEnd()
+    onHeightChanged: toEnd()
+    onMovementEnded: hold()
+    Reel { id: reel; flick: view; onTurned: view.last = aim > view.end() - 24; onGoingChanged: if (!going) { view.hold(); view.toEnd() } }
+    property int reached: 3
+    FrameAnimation { running: talk.open && view.reached < talk.said.length; onTriggered: view.reached++ }
+    Column {
+      id: lines
+      width: view.width; spacing: 22
       Repeater {
-        model: (row.job.acts || []).length
-        Approval { id: act; required property int index; job: row.job; at: index; Connections { target: talk; function onAgreed(id, at) { if (id === row.job.id && at === act.index) act.agree() } } }
-      }
+        // The newest at once, the older ones above it one in each frame: the first opening does not wait for all of them.
+        model: ScriptModel { values: talk.said.slice(0, view.reached).map(function(j) { return j.id }).reverse() }
+        delegate: Column {
+          id: row
+          required property string modelData
+          readonly property var job: talk.said.find(function(j) { return j.id === row.modelData }) || ({ id: "", state: "", kind: "" })
+          readonly property bool going: Services.going(job)
+          readonly property string more: job.details || ""
+          property bool wide: false
+          width: view.width; spacing: 10
 
-      // A step that needs the password of the computer, with the command in sight.
-      Rectangle {
-        visible: !row.going && !!row.job.command && !row.job.applied && row.job.state !== "undone"
-        width: parent.width; height: order.height + 28; radius: 16; color: Look.fill
-        Label { id: order; x: 16; anchors.verticalCenter: parent.verticalCenter; width: parent.width - apply.width - 44; wrapMode: Text.WrapAnywhere; elide: Text.ElideNone; font.family: "monospace"; font.pixelSize: 12; text: row.job.command || "" }
-        Chip { id: apply; anchors.right: parent.right; anchors.rightMargin: 10; anchors.verticalCenter: parent.verticalCenter; strong: true; text: talk.t("apply"); onClicked: Services.run(["apply", row.job.id]) }
-      }
-      Flow {
-        visible: !row.going; width: parent.width; spacing: 8
-        Chip { visible: row.job.state === "failed" && !!row.job.ask; text: talk.t("again"); onClicked: talk.send(row.job.ask) }
-        Chip { visible: (row.job.moves || []).length > 0 && row.job.state === "plan"; strong: true; text: talk.t("move").replace("%1", (row.job.moves || []).length); onClicked: Services.run(["do", row.job.id]) }
-        Chip { visible: row.job.state === "fixed" && ((row.job.files || []).length > 0 || (row.job.back || []).length > 0 || (row.job.moved || []).length > 0); text: talk.t("undo"); onClicked: Services.run(["undo", row.job.id]) }
-        Repeater {
-          model: row.index === 0 ? (row.job.next || []) : []
-          Rectangle {
-            id: idea
-            required property string modelData
-            width: Math.min(row.width, probe.advanceWidth + 30); height: phrase.height + 16; radius: 12; color: hover.containsMouse ? Look.fillHover : Look.fill
-            TextMetrics { id: probe; font.family: Look.font; font.pixelSize: 12; font.weight: Font.Medium; text: idea.modelData }
-            Label { id: phrase; x: 13; y: 8; width: parent.width - 26; wrapMode: Text.Wrap; elide: Text.ElideNone; font.pixelSize: 12; text: idea.modelData }
-            MouseArea { id: hover; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: talk.send(idea.modelData) }
+          // What the person said
+          Item {
+            visible: row.job.kind !== "brief" && row.job.kind !== "news"; width: parent.width; height: visible ? mine.height : 0
+            Rectangle {
+              id: mine
+              anchors.right: parent.right; width: Math.min(parent.width * 0.82, asked.implicitWidth + 30); height: asked.height + 18; radius: 16; color: Look.fillHover
+              Label { id: asked; x: 15; y: 9; width: Math.min(implicitWidth, row.width * 0.82 - 30); wrapMode: Text.Wrap; elide: Text.ElideNone; text: row.job.ask || talk.t("kind." + row.job.kind) }
+            }
           }
-        }
-      }
-      Item {
-        width: parent.width; height: 20
-        Plain { height: parent.height; text: row.going ? (row.job.name || "") : (row.job.name || "") + ", " + Services.when(row.job.at || 0) }
-        Row {
-          anchors.right: parent.right; spacing: 2
-          Press { visible: !row.going && !!row.job.cause; width: copy.implicitWidth + 16; height: 22; radius: 7; Plain { id: copy; anchors.centerIn: parent; text: talk.t(copied.running ? "copied" : "copy") } onClicked: { Quickshell.clipboardText = [row.job.cause, row.more].concat((row.job.shows || []).map(function(s) { return s.kind === "table" ? s.title + "\n" + [s.columns].concat(s.rows).map(function(r) { return r.join("\t") }).join("\n") : s.points ? s.title + "\n" + s.points.map(function(p) { return p.label + "\t" + p.values.join("\t") }).join("\n") : "" })).filter(Boolean).join("\n\n"); copied.restart() } Timer { id: copied; interval: 1600 } }
-          Press { visible: row.going; width: stop.implicitWidth + 16; height: 22; radius: 7; Plain { id: stop; anchors.centerIn: parent; text: talk.t("stop") } onClicked: Services.run(["cancel", row.job.id]) }
+          Plain { visible: row.job.kind === "brief" || row.job.kind === "news"; font.pixelSize: 12; text: talk.t(row.job.kind) + ", " + Services.when(row.job.began || 0) }
+
+          // What each account is at
+          Row { visible: row.going && !(row.job.parts || []).length; spacing: 10; Beat { anchors.verticalCenter: parent.verticalCenter; on: row.going } Label { font.pixelSize: 12; color: Look.dim; text: talk.t(row.job.state === "working" ? "step." + (row.job.step || "read") : row.job.state) } }
+          Column {
+            visible: row.going && (row.job.parts || []).length > 0; width: parent.width; spacing: 6
+            Repeater {
+              model: (row.job.parts || []).length
+              Rectangle {
+                id: part
+                required property int index
+                readonly property var one: (row.job.parts || [])[index] || ({ ids: [], step: "", who: "", what: "" })
+                readonly property bool over: one.step === "done" || one.step === "failed"
+                width: row.width; height: 42; radius: 12; color: Look.fill
+                Row {
+                  x: 12; anchors.verticalCenter: parent.verticalCenter; spacing: 10
+                  Repeater { model: part.one.ids; ServiceMark { required property string modelData; service: modelData; size: 18; anchors.verticalCenter: parent.verticalCenter } }
+                  Symbol { visible: !part.one.ids.length; name: part.one.desk ? "cpu" : "wired"; size: 16; color: Look.dim; anchors.verticalCenter: parent.verticalCenter }
+                  Label { text: part.one.what || talk.t("web"); anchors.verticalCenter: parent.verticalCenter }
+                  Plain { text: part.one.who || ""; anchors.verticalCenter: parent.verticalCenter }
+                }
+                Row {
+                  anchors.right: parent.right; anchors.rightMargin: 14; anchors.verticalCenter: parent.verticalCenter; spacing: 10
+                  Plain { text: talk.t("step." + part.one.step); color: part.one.step === "failed" ? Look.warn : Look.dim; anchors.verticalCenter: parent.verticalCenter }
+                  Beat { visible: !part.over; on: !part.over; anchors.verticalCenter: parent.verticalCenter }
+                  Glyph { visible: part.one.step === "done"; text: "󰄬"; font.pixelSize: 14; color: Look.accent; anchors.verticalCenter: parent.verticalCenter }
+                }
+              }
+            }
+            Row { visible: row.job.step === "write"; spacing: 10; Beat { anchors.verticalCenter: parent.verticalCenter } Label { font.pixelSize: 12; color: Look.dim; text: talk.t("step.join") } }
+          }
+
+          // The answer
+          Said { visible: !row.going && said !== ""; font.pixelSize: 14; color: row.job.state === "failed" ? Look.warn : Look.text; said: (row.job.state === "failed" ? talk.t("failed") : row.job.state === "cancelled" ? talk.t("cancelled") : row.job.cause || "") }
+          Said { visible: !row.going && said !== ""; said: row.job.did || "" }
+          Column {
+            visible: !row.going && (row.job.shows || []).length > 0; width: parent.width; spacing: 8
+            Repeater { model: (row.job.shows || []).length; Figure { required property int index; one: (row.job.shows || [])[index] || ({}) } }
+          }
+              Column {
+            visible: !row.going && (row.job.items || []).length > 0; width: parent.width; spacing: 2
+            Repeater { model: (row.job.items || []).length; Matter { required property int index; one: (row.job.items || [])[index] || ({}); onWent: talk.dismissed(); onAsked: function(text) { talk.send(text) } } }
+          }
+          Item {
+            visible: !row.going && row.more !== ""; width: parent.width; height: Math.min(rest.height, row.wide || rest.height < 330 ? rest.height : 260); clip: true
+            Said { id: rest; color: Qt.tint(Look.dim, Qt.alpha(Look.text, 0.4)); said: row.more }
+          }
+          Chip { visible: !row.going && rest.height >= 330; x: -10; base: "transparent"; text: talk.t(row.wide ? "less" : "more"); onClicked: row.wide = !row.wide }
+
+          Repeater {
+            model: (row.job.acts || []).length
+            Approval { id: act; required property int index; job: row.job; at: index; Connections { target: talk; function onAgreed(id, at) { if (id === row.job.id && at === act.index) act.agree() } } }
+          }
+
+          // A step that needs the password of the computer, with the command in sight.
+          Rectangle {
+            visible: !row.going && !!row.job.command && !row.job.applied && row.job.state !== "undone"
+            width: parent.width; height: order.height + 28; radius: 16; color: Look.fill
+            Label { id: order; x: 16; anchors.verticalCenter: parent.verticalCenter; width: parent.width - apply.width - 44; wrapMode: Text.WrapAnywhere; elide: Text.ElideNone; font.family: "monospace"; font.pixelSize: 12; text: row.job.command || "" }
+            Chip { id: apply; anchors.right: parent.right; anchors.rightMargin: 10; anchors.verticalCenter: parent.verticalCenter; strong: true; text: talk.t("apply"); onClicked: Services.run(["apply", row.job.id]) }
+          }
+          Flow {
+            visible: !row.going; width: parent.width; spacing: 8
+            Chip { visible: row.job.state === "failed" && !!row.job.ask; text: talk.t("again"); onClicked: talk.send(row.job.ask) }
+            Chip { visible: (row.job.moves || []).length > 0 && row.job.state === "plan"; strong: true; text: talk.t("move").replace("%1", (row.job.moves || []).length); onClicked: Services.run(["do", row.job.id]) }
+            Chip { visible: row.job.state === "fixed" && ((row.job.files || []).length > 0 || (row.job.back || []).length > 0 || (row.job.moved || []).length > 0); text: talk.t("undo"); onClicked: Services.run(["undo", row.job.id]) }
+            Repeater {
+              model: talk.said.length && row.modelData === talk.said[0].id ? (row.job.next || []) : []
+              Rectangle {
+                id: idea
+                required property string modelData
+                width: Math.min(row.width, probe.advanceWidth + 30); height: phrase.height + 16; radius: 12; color: hover.containsPress ? Qt.tint(Look.fillHover, Qt.alpha(Look.text, 0.07)) : hover.containsMouse ? Look.fillHover : Look.fill
+                scale: sink.value; Give { id: sink; touch: hover }
+                Behavior on color { id: tone; enabled: !(tone.targetValue && Qt.colorEqual(tone.targetValue, Qt.tint(Look.fillHover, Qt.alpha(Look.text, 0.07)))); ColorAnimation { duration: tone.targetValue && Qt.colorEqual(tone.targetValue, Look.fill) ? Pace.unlit : Pace.lit } }
+                TextMetrics { id: probe; font.family: Look.font; font.pixelSize: 12; font.weight: Font.Medium; text: idea.modelData }
+                Label { id: phrase; x: 13; y: 8; width: parent.width - 26; wrapMode: Text.Wrap; elide: Text.ElideNone; font.pixelSize: 12; text: idea.modelData }
+                MouseArea { id: hover; anchors.fill: parent; hoverEnabled: true; cursorShape: Qt.PointingHandCursor; onClicked: talk.send(idea.modelData) }
+              }
+            }
+          }
+          Item {
+            width: parent.width; height: 20
+            Plain { height: parent.height; text: row.going ? (row.job.name || "") : (row.job.name || "") + ", " + Services.when(row.job.at || 0) }
+            Row {
+              anchors.right: parent.right; spacing: 2
+              Press { visible: !row.going && !!row.job.cause; width: copy.implicitWidth + 16; height: 22; radius: 7; Plain { id: copy; anchors.centerIn: parent; text: talk.t(copied.running ? "copied" : "copy") } onClicked: { Quickshell.clipboardText = [row.job.cause, row.more].concat((row.job.shows || []).map(function(s) { return s.kind === "table" ? s.title + "\n" + [s.columns].concat(s.rows).map(function(r) { return r.join("\t") }).join("\n") : s.points ? s.title + "\n" + s.points.map(function(p) { return p.label + "\t" + p.values.join("\t") }).join("\n") : "" })).filter(Boolean).join("\n\n"); copied.restart() } Timer { id: copied; interval: 1600 } }
+              Press { visible: row.going; width: stop.implicitWidth + 16; height: 22; radius: 7; Plain { id: stop; anchors.centerIn: parent; text: talk.t("stop") } onClicked: Services.run(["cancel", row.job.id]) }
+            }
+          }
         }
       }
     }
@@ -232,7 +245,7 @@ Stage {
         FileFace { width: 28; height: 28; pixels: 48; anchors.verticalCenter: parent.verticalCenter; entry: ({ path: talk.files[0] || "", name: (talk.files[0] || "").split("/").pop(), dir: (talk.files[0] || "").split("/").pop().indexOf(".") < 0 }) }
         Label { height: parent.height; width: Math.min(implicitWidth, along.width - 90); text: talk.files.length === 1 ? talk.files[0].split("/").pop() : talk.t("files").replace("%1", talk.files.length) }
       }
-      Press { anchors.right: parent.right; width: 30; height: 30; radius: 9; onClicked: { talk.words = ""; talk.picture = ""; talk.files = [] } Glyph { anchors.centerIn: parent; text: "󰅖"; font.pixelSize: 13; color: Look.dim } }
+      Press { tip: "detach"; anchors.right: parent.right; width: 30; height: 30; radius: 9; onClicked: { talk.words = ""; talk.picture = ""; talk.files = [] } Glyph { anchors.centerIn: parent; text: "󰅖"; font.pixelSize: 13; color: Look.dim } }
     }
     Field {
       id: ask
@@ -241,22 +254,24 @@ Stage {
       onAccepted: talk.send(text)
       Component.onCompleted: text = Services.draft
       onTextChanged: Services.draft = text
-      input.Keys.onPressed: function(e) { if ((e.key === Qt.Key_Return || e.key === Qt.Key_Enter) && e.modifiers & Qt.ControlModifier && talk.pending && !text) { talk.agreed(talk.pending.id, talk.pending.at); e.accepted = true } }
+      input.Keys.onPressed: function(e) { if ((e.key === Qt.Key_Return || e.key === Qt.Key_Enter) && e.modifiers & Qt.ControlModifier && talk.pending && !text) { talk.agreed(talk.pending.id, talk.pending.at); e.accepted = true } else if (e.key === Qt.Key_PageUp || e.key === Qt.Key_PageDown) reel.key(e) }
       input.Keys.onEscapePressed: if (text) text = ""; else talk.dismissed()
       input.Keys.onUpPressed: { var last = talk.said.find(function(j) { return j.kind === "ask" }); if (last && !text) { text = last.ask; input.cursorPosition = text.length } }
     }
     // What is said is written in the field by the dictation of the system.
     Press {
       id: mic
+      tip: Services.hearing ? "dictate.stop" : "dictate"
       visible: Services.dictates
       anchors { bottom: parent.bottom; bottomMargin: 14; right: go.left; rightMargin: 8 }
-      width: 42; height: 42; radius: 14; activeFocusOnTab: false; base: Services.hearing ? Look.crit : Look.fill; hover: Services.hearing ? Qt.lighter(Look.crit, 1.1) : Look.fillHover
+      width: 42; height: 42; radius: 14; base: Services.hearing ? Look.crit : Look.fill; hover: Services.hearing ? Qt.lighter(Look.crit, 1.1) : Look.fillHover
       onClicked: { ask.input.forceActiveFocus(); Services.dictate() }
       Symbol { anchors.centerIn: parent; name: "mic"; size: 18; color: Services.hearing ? "#ffffff" : Look.dim }
       Rectangle { anchors.fill: parent; radius: 14; color: "transparent"; border.width: 2; border.color: Look.crit; visible: Services.hearing; opacity: 0; scale: 1; SequentialAnimation on opacity { running: Services.hearing && talk.visible; loops: Animation.Infinite; NumberAnimation { from: 0.7; to: 0; duration: 1100 } } SequentialAnimation on scale { running: Services.hearing && talk.visible; loops: Animation.Infinite; NumberAnimation { from: 1; to: 1.28; duration: 1100 } } }
     }
     Press {
       id: go
+      tip: "send"
       anchors { bottom: parent.bottom; bottomMargin: 14; right: parent.right; rightMargin: 14 }
       width: 42; height: 42; radius: 14; base: Look.accent; hover: Qt.lighter(Look.accent, 1.12); enabled: ask.text.trim() !== "" || talk.picture !== ""; opacity: enabled ? 1 : 0.35
       Glyph { anchors.centerIn: parent; text: "󰁝"; font.pixelSize: 18; color: Look.accentText }

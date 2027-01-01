@@ -8,7 +8,7 @@ QtObject {
   id: look
 
   // What the settings window writes; the bar and every window read the same file.
-  readonly property var defaults: ({ glass: 0.5, accent: "", calm: false, speed: 1, light: true, apps: 12, clock: true, status: true, load: true, desk: true, aide: true, deskAide: true, aideFold: true, deskFiles: true, deskSort: "", hide: false, menubar: true, tiles: true, wrap: "need", suit: true, dock: 1, swell: true, colors: "auto", rotate: 30, paperBehind: false, auto: false, lang: "", font: "omarchy", corner: "tl", sounds: false, repairAgent: "off", search: "https://www.google.com/search?q=", power: "auto" })
+  readonly property var defaults: ({ glass: 0.5, accent: "", calm: false, speed: 1, light: true, apps: 12, clock: true, status: true, load: true, desk: true, aide: true, deskAide: true, aideFold: true, places: ({}), deskFiles: true, deskSort: "", hide: false, menubar: true, tiles: true, wrap: "need", suit: true, dock: 1, swell: true, colors: "auto", rotate: 30, paperBehind: false, auto: false, lang: "", font: "omarchy", corner: "tl", sounds: false, soundLevel: 0.8, soundTone: "pebble", soundRing: "veranda", soundOff: ["volume"], repairAgent: "off", search: "https://www.google.com/search?q=", power: "auto" })
   property var prefs: defaults
   readonly property FileView prefsFile: FileView {
     path: Quickshell.env("ZENO_SETTINGS") || Quickshell.env("HOME") + "/.config/omarchy/zeno/settings.json"
@@ -16,6 +16,8 @@ QtObject {
     onFileChanged: reload()
     onLoaded: { try { look.prefs = Object.assign({}, look.defaults, JSON.parse(text())) } catch (e) { look.prefs = look.defaults } }
   }
+  // A day without its year: 05/11 is another day for whoever reads the month first.
+  readonly property string shortDay: String(prefs.lang || Commons.I18n.language).indexOf("en") === 0 ? "MMM d" : "dd/MM"
   function choose(key, value) {
     var n = Object.assign({}, prefs); n[key] = value
     if (key === "accent") n.auto = false
@@ -58,14 +60,14 @@ QtObject {
   readonly property string sizes: Quickshell.screens.map(function(s) { return s.width + "x" + s.height }).filter(function(v, i, all) { return all.indexOf(v) === i }).join(" ")
   function measure() {
     if (paper === "" || sizes === "") return
-    skyProc.exec(["nice", "bash", "-c", "f=$1; shift; for s; do w=${s%x*} h=${s#*x}; v=240x$((240 * h / w)); echo \"$s $(magick -define jpeg:size=640x640 \"${f}[0]\" -resize \"$v^\" -gravity center -extent $v +repage -gravity north -crop 240x$((240 * 34 / w + 2))+0+0 +repage -colorspace Gray -scale '3x1!' -format '%[fx:p{0,0}] %[fx:p{1,0}] %[fx:p{2,0}]' info:)\"; done", "bash", paper.replace("file://", "")].concat(sizes.split(" ")))
+    skyProc.exec(["nice", "bash", "-c", "f=$1; shift; for s; do w=${s%x*} h=${s#*x}; v=240x$((240 * h / w)); echo \"$s $(magick -define jpeg:size=640x640 \"${f}[0]\" -resize \"$v^\" -gravity center -extent $v +repage -colorspace Gray -write mpr:p +delete '(' mpr:p -gravity north -crop 240x$((240 * 34 / w + 2))+0+0 +repage -scale '3x1!' ')' '(' mpr:p -gravity north -crop 110x$((48 * h / w))+0+$((34 * h / w)) +repage -scale '1x1!' ')' '(' mpr:p -gravity north -crop 40x$((14 * h / w))+0+$((128 * h / w)) +repage -scale '1x1!' ')' +append -format '%[fx:p{0,0}] %[fx:p{1,0}] %[fx:p{2,0}] %[fx:p{3,0}] %[fx:p{4,0}]' info:)\"; done", "bash", paper.replace("file://", "")].concat(sizes.split(" ")))
   }
   onPaperChanged: measure()
   onSizesChanged: measure()
   readonly property Process skyProc: Process {
     stdout: StdioCollector { onStreamFinished: {
       var all = {}
-      text.split("\n").forEach(function(l) { var p = l.trim().split(" "); if (p.length === 4) all[p[0]] = p.slice(1).map(Number) })
+      text.split("\n").forEach(function(l) { var p = l.trim().split(" "); if (p.length === 6) all[p[0]] = p.slice(1).map(Number) })
       if (Object.keys(all).length) look.skies = all
     } }
   }
@@ -73,6 +75,8 @@ QtObject {
   function inkDark(screen, zone) {
     var v = screen ? skies[screen.width + "x" + screen.height] : null
     if (!v) return false
+    // The hour and the name of the locked screen: a patch each.
+    if (zone > 2) return v[zone] > 0.6
     var whole = (v[0] + v[1] + v[2]) / 3 > 0.62
     return whole ? v[zone] > 0.5 : v[zone] > 0.7
   }

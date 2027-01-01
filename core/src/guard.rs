@@ -191,8 +191,13 @@ fn ours(e: &Entry) -> bool {
 
 /// Shows a notification, in place of `old` when there is one, and gives back its number.
 pub fn notify(old: &str, title: &str, body: &str, glyph: &str, seconds: u32, actions: &[Action]) -> String {
+    notify_as("", old, title, body, glyph, seconds, actions)
+}
+
+/// The same, with the icon of the program it is about when that is known.
+fn notify_as(icon: &str, old: &str, title: &str, body: &str, glyph: &str, seconds: u32, actions: &[Action]) -> String {
     let mut cmd = Command::new("omarchy-notification-send");
-    cmd.args(["-p", "-u", "normal", "-g", glyph, "-t", &(seconds * 1000).to_string()]);
+    cmd.args(["-p", "-u", "normal", if icon.is_empty() { "-g" } else { "-i" }, if icon.is_empty() { glyph } else { icon }, "-t", &(seconds * 1000).to_string()]);
     if !old.is_empty() {
         cmd.args(["-r", old]);
     }
@@ -208,9 +213,9 @@ pub fn notify(old: &str, title: &str, body: &str, glyph: &str, seconds: u32, act
     told.split(|c: char| !c.is_ascii_digit()).filter(|d| !d.is_empty()).next_back().unwrap_or("").to_string()
 }
 
-fn say(s: &mut State, key: &str, title: &str, body: &str, glyph: &str, seconds: u32, actions: &[Action]) {
+fn say(s: &mut State, icon: &str, key: &str, title: &str, body: &str, glyph: &str, seconds: u32, actions: &[Action]) {
     let old = s.notes.get(key).cloned().unwrap_or_default();
-    let id = notify(&old, title, body, glyph, seconds, actions);
+    let id = notify_as(icon, &old, title, body, glyph, seconds, actions);
     if !id.is_empty() {
         s.notes.insert(key.into(), id);
     }
@@ -237,6 +242,30 @@ fn ident(unit: &str) -> Option<&str> {
     cut(stem).map(|n| &stem[..n])
 }
 
+fn data_dirs() -> Vec<PathBuf> {
+    let first = std::env::var("XDG_DATA_HOME").ok().filter(|s| !s.is_empty()).unwrap_or_else(|| format!("{}/.local/share", home()));
+    let rest = std::env::var("XDG_DATA_DIRS").ok().filter(|s| !s.is_empty()).unwrap_or_else(|| "/usr/local/share:/usr/share".into());
+    std::iter::once(first.as_str()).chain(rest.split(':')).map(|d| PathBuf::from(d).join("applications")).collect()
+}
+
+/// A field of the entry itself, not of its extra actions.
+fn field(path: &Path, key: &str) -> String {
+    let all = read(&path.to_string_lossy());
+    all.split("\n[Desktop Action").next().unwrap_or("").lines().find_map(|l| l.strip_prefix(key)).unwrap_or("").trim().to_string()
+}
+
+/// The entry of a program that was started some other way, by the file it runs.
+fn entry_for(exe: &str) -> Option<PathBuf> {
+    let own = exe.rsplit('/').next().filter(|n| n.len() > 2)?.to_lowercase();
+    if ["electron", "python", "node", "java", "bash", "sh"].iter().any(|h| own.starts_with(h)) { return None; }
+    let runs = |p: &Path| {
+        let run = field(p, "Exec=");
+        let first = run.split_whitespace().find(|w| !w.contains('=') && *w != "env").unwrap_or("").trim_matches('"').to_lowercase();
+        first.rsplit('/').next() == Some(own.as_str()) && field(p, "NoDisplay=") != "true" && field(p, "Terminal=") != "true"
+    };
+    data_dirs().iter().filter_map(|d| std::fs::read_dir(d).ok()).flat_map(|d| d.flatten().map(|f| f.path())).find(|p| p.extension().is_some_and(|x| x == "desktop") && runs(p))
+}
+
 /// The desktop entry behind a unit, as (id, path).
 pub(crate) fn app_of(unit: &str) -> (Option<String>, Option<PathBuf>) {
     let none = (None, None);
@@ -245,9 +274,7 @@ pub(crate) fn app_of(unit: &str) -> (Option<String>, Option<PathBuf>) {
     if ident.is_empty() || !ident.chars().all(|c| c.is_alphanumeric() || matches!(c, '_' | '.' | '+' | '-')) {
         return none;
     }
-    let first = std::env::var("XDG_DATA_HOME").ok().filter(|s| !s.is_empty()).unwrap_or_else(|| format!("{}/.local/share", home()));
-    let rest = std::env::var("XDG_DATA_DIRS").ok().filter(|s| !s.is_empty()).unwrap_or_else(|| "/usr/local/share:/usr/share".into());
-    let path = std::iter::once(first.as_str()).chain(rest.split(':')).map(|d| PathBuf::from(format!("{d}/applications/{ident}.desktop"))).find(|p| p.is_file());
+    let path = data_dirs().iter().map(|d| d.join(format!("{ident}.desktop"))).find(|p| p.is_file());
     (Some(ident), path)
 }
 
@@ -314,7 +341,7 @@ fn crashed(e: &Entry) {
         let looking = remember(e, &title, "down");
         if session {
             let Ok(mut lock) = STATE.lock() else { return };
-            say(lock.get_or_insert_default(), &title, &w.with("g.back", &title), w.get(if looking { "g.looking" } else { "g.deskBack" }), CRASH_GLYPH, 10, &[]);
+            say(lock.get_or_insert_default(), "", &title, &w.with("g.back", &title), w.get(if looking { "g.looking" } else { "g.deskBack" }), CRASH_GLYPH, 10, &[]);
         }
         return;
     }
@@ -325,7 +352,15 @@ fn crashed(e: &Entry) {
         look.push(vec![w.get("r.ask").into(), me, "repair".into(), "ask".into(), pid.into(), or(comm, name), or(exe, "unknown"), or(get("COREDUMP_SIGNAL_NAME"), "unknown")]);
     }
     let shell = name == "quickshell" && get("COREDUMP_CMDLINE").contains("/omarchy/shell");
-    let title = if shell { w.get("g.bar").to_string() } else { path.as_ref().map_or(name.to_string(), |p| name_of(&w, p, name)) };
+    // One that did not come from the menu may still be a program the menu knows.
+    let entry = path.clone().or_else(|| (!shell && !unit.ends_with(".service")).then(|| entry_for(exe)).flatten());
+    let title = if shell { w.get("g.bar").to_string() } else { entry.as_ref().map_or(name.to_string(), |p| name_of(&w, p, name)) };
+    let icon = entry.as_ref().map_or(String::new(), |p| field(p, "Icon="));
+    let mut again: Vec<Action> = Vec::new();
+    if path.is_none() && let Some(id) = entry.as_ref().and_then(|p| p.file_name()) {
+        again.push(list(&[w.get("g.reopen"), "uwsm-app", "--", &id.to_string_lossy()]));
+    }
+    again.extend(look.iter().cloned());
     std::thread::sleep(SETTLE);
     let Ok(mut lock) = STATE.lock() else { return };
     let s = lock.get_or_insert_default();
@@ -334,36 +369,36 @@ fn crashed(e: &Entry) {
         for _ in 0..8 {
             if alive(unit) {
                 remember(e, &title, "alone");
-                return say(s, &title, &w.with("g.back", &title), w.get("g.backAlone"), CRASH_GLYPH, 5, &[]);
+                return say(s, &icon, &title, &w.with("g.back", &title), w.get("g.backAlone"), CRASH_GLYPH, 5, &[]);
             }
             std::thread::sleep(Duration::from_secs(1));
         }
         remember(e, &title, "down");
         let mut acts = if service { vec![list(&[w.get("g.restart"), "systemctl", "--user", "restart", unit])] } else { Vec::new() };
         acts.extend(look);
-        return say(s, &title, &w.with("g.down", &title), "", CRASH_GLYPH, 12, &acts);
+        return say(s, &icon, &title, &w.with("g.down", &title), "", CRASH_GLYPH, 12, &acts);
     }
     if !unit.is_empty() && alive(unit) {
         remember(e, &title, if path.is_some() { "open" } else { "down" });
         return match path {
-            Some(_) => say(s, &title, &w.with("g.part", &title), w.get("g.stillOpen"), CRASH_GLYPH, 5, &[]),
-            None => say(s, &title, &w.with("g.down", &title), "", CRASH_GLYPH, 8, &look),
+            Some(_) => say(s, &icon, &title, &w.with("g.part", &title), w.get("g.stillOpen"), CRASH_GLYPH, 5, &[]),
+            None => say(s, &icon, &title, &w.with("g.down", &title), "", CRASH_GLYPH, 8, &again),
         };
     }
     let (Some(ident), Some(_)) = (ident, path) else {
         remember(e, &title, "down");
-        return say(s, &title, &w.with("g.down", &title), "", CRASH_GLYPH, 8, &look);
+        return say(s, &icon, &title, &w.with("g.down", &title), "", CRASH_GLYPH, 8, &again);
     };
     if now() - s.reopened.get(&ident).copied().unwrap_or(0.0) < LOOP {
         remember(e, &title, "loop");
         let mut acts = vec![list(&[w.get("g.reopen"), "uwsm-app", "--", &format!("{ident}.desktop")])];
         acts.extend(look);
-        return say(s, &title, &w.with("g.again", &title), w.get("g.noLoop"), CRASH_GLYPH, 14, &acts);
+        return say(s, &icon, &title, &w.with("g.again", &title), w.get("g.noLoop"), CRASH_GLYPH, 14, &acts);
     }
     s.reopened.insert(ident.clone(), now());
     reopen(&ident);
     remember(e, &title, "reopened");
-    say(s, &title, &w.with("g.back", &title), w.get("g.reopened"), CRASH_GLYPH, 6, &[]);
+    say(s, &icon, &title, &w.with("g.back", &title), w.get("g.reopened"), CRASH_GLYPH, 6, &[]);
 }
 
 fn starved(e: &Entry) {
@@ -385,7 +420,8 @@ fn starved(e: &Entry) {
     let body = if title.is_empty() { w.get("g.oomSome").to_string() } else { w.with(if up { "g.oomPart" } else { "g.oomClosed" }, &title) };
     remember(e, if title.is_empty() { "?" } else { &title }, "down");
     let acts = if path.is_some() && !up { vec![list(&[w.get("g.reopen"), "uwsm-app", "--", &format!("{ident}.desktop")])] } else { Vec::new() };
-    say(s, &format!("oom{title}"), w.get("g.oom"), &body, OOM_GLYPH, 12, &acts);
+    let icon = path.as_ref().map_or(String::new(), |p| field(p, "Icon="));
+    say(s, &icon, &format!("oom{title}"), w.get("g.oom"), &body, OOM_GLYPH, 12, &acts);
 }
 
 fn take(e: Entry) -> Option<std::thread::JoinHandle<()>> {

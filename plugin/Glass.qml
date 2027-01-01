@@ -48,7 +48,7 @@ Item {
     property bool ready: paper.status === Image.Ready
     property real lens: glass.lens && ready ? strength : 0
     property real strength: ready ? 1 : 0
-    Behavior on strength { NumberAnimation { duration: 180 } }
+    Behavior on strength { NumberAnimation { duration: Pace.still(180) } }
     property real flip: GraphicsInfo.api === GraphicsInfo.OpenGL ? -1 : 1
     property real shade: glass.shade
     property real soft: glass.deep ? 26 : 12

@@ -36,7 +36,9 @@ Rectangle {
         id: walk
         readonly property var values: figure.points.map(function(p) { return p.values[0] })
         readonly property real high: Math.max.apply(null, values.concat([0])) || 1
-        readonly property real low: Math.min.apply(null, values.concat([0]))
+        // From zero, unless all the change would be a flat line at the top: a price, a weight.
+        readonly property real least: values.length ? Math.min.apply(null, values) : 0
+        readonly property real low: least > 0 && high - least < high * 0.25 ? least - (high - least) * 0.3 : Math.min(0, least)
         readonly property int at: over.containsMouse ? Math.max(0, Math.min(values.length - 1, Math.round(over.mouseX / width * (values.length - 1)))) : values.length - 1
         width: parent ? parent.width : 0; height: 128
         Spark { y: 24; width: parent.width; height: 84; span: Math.max(2, walk.values.length); values: walk.values.map(function(v) { return v - walk.low }); ceiling: (walk.high - walk.low) * 1.08; pace: 1 }
@@ -76,7 +78,7 @@ Rectangle {
                   anchors.verticalCenter: parent.verticalCenter; height: figure.two ? 8 : 10; topRightRadius: 4; bottomRightRadius: 4
                   color: amount.index ? figure.other : Look.accent
                   width: Math.max(2, (amount.width - 74) * Math.max(0, bar.p.values[amount.index]) / bars.most * grow.value)
-                  Spring { id: grow; target: 0; frequency: 11; damping: 0.9; Component.onCompleted: { jump(0); late.start() } }
+                  Spring { id: grow; target: 0; kind: Pace.fill; Component.onCompleted: { jump(0); late.start() } }
                   Timer { id: late; interval: 40 + bar.index * 35; onTriggered: grow.target = 1 }
                   Label { x: parent.width + 8; anchors.verticalCenter: parent.verticalCenter; font.pixelSize: 11; font.weight: Font.DemiBold; font.features: ({ tnum: 1 }); text: figure.figureOf(bar.p.values[amount.index]) }
                 }

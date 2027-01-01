@@ -55,7 +55,7 @@ fn degrees(p: &str) -> Option<f64> {
     read(p).trim().parse::<f64>().ok().map(|v| v / 1000.0).filter(|v| *v > 0.0)
 }
 
-enum Card { None, Nvidia(Nvml), Files(machine::Meter) }
+enum Card { None, Nvidia(String), Files(machine::Meter) }
 
 /// The line being written.
 pub struct Log { pub full: f64, pub temps: BTreeMap<&'static str, f64>, card: Card, chip: Option<String>, cool: load::Cooling, busy: (f64, f64), sums: BTreeMap<&'static str, (f64, f64, u32)>, looks: u64, day: String }
@@ -64,8 +64,8 @@ impl Log {
     pub fn new(chip: Option<String>) -> Log {
         // Asking the card of a laptop would keep it from sleeping.
         let portable = std::fs::read_dir("/sys/class/power_supply").into_iter().flatten().flatten().any(|e| e.file_name().to_string_lossy().starts_with("BAT"));
-        let card = if portable { None } else { Nvml::open(&machine::library("libnvidia-ml.so.1")) };
-        let card = match card { Some(n) => Card::Nvidia(n), None => machine::Meter::find().map_or(Card::None, Card::Files) };
+        let card = if portable { None } else { Some(machine::library("libnvidia-ml.so.1")).filter(|l| Nvml::open(l).is_some()) };
+        let card = match card { Some(l) => Card::Nvidia(l), None => machine::Meter::find().map_or(Card::None, Card::Files) };
         let _ = std::fs::create_dir_all(base());
         let _ = capture(Command::new("chmod").arg("700").arg(base()), Duration::from_secs(5));
         Log { full: 0.0, temps: BTreeMap::new(), card, chip, cool: load::cooling_files(), busy: (0.0, 0.0), sums: BTreeMap::new(), looks: 0, day: String::new() }
@@ -91,7 +91,7 @@ impl Log {
         for (k, f) in self.cool.temps.clone() { if let Some(t) = degrees(&f) { self.add(k, t); } }
         // A header with nothing on it reads zero for ever.
         for (_, f, _) in self.cool.fans.clone() { if let Some(n) = read(&f).trim().parse::<f64>().ok().filter(|n| *n > 0.0) { self.add("fan", n); } }
-        if let Some(c) = match &self.card { Card::Nvidia(n) => n.read(), Card::Files(m) => Some(m.read()), Card::None => None } {
+        if let Some(c) = match &self.card { Card::Nvidia(l) => Nvml::open(l).and_then(|n| n.read()), Card::Files(m) => Some(m.read()), Card::None => None } {
             self.add("gpu", c.usage);
             self.add("gpuHeat", c.temp);
             if c.total > 0.0 { self.full = c.used / c.total * 100.0; self.add("gpuMemory", self.full); }
@@ -370,7 +370,9 @@ fn month() -> Vec<Value> {
 }
 pub fn page() -> Value {
     let s = shape();
-    json!({ "score": s.score, "found": s.found, "done": done(), "days": days().len(), "day": gather(&since(now() - 86400), 600), "week": gather(&since(now() - 7 * 86400), 3600), "month": month() })
+    // Who was at work at the last look, when that was a moment ago.
+    let apps = since(now() - 900).last().map(|l| l["apps"].clone()).unwrap_or_else(|| json!([]));
+    json!({ "score": s.score, "apps": apps, "found": s.found, "done": done(), "days": days().len(), "day": gather(&since(now() - 86400), 600), "week": gather(&since(now() - 7 * 86400), 3600), "month": month() })
 }
 
 // ---- what is put right by itself
@@ -379,11 +381,11 @@ pub fn did(title: &str, body: &str) {
     guard::edit_at(&file("done.json"), |all| { all.insert(0, json!({ "at": now(), "title": title, "body": body })); all.truncate(60); });
 }
 /// Whether what fell down has been put right, by the one who repairs or by hand.
-fn mended(a: &Value) -> bool {
+pub fn mended(a: &Value) -> bool {
     a["done"] == "fixed" || text(&a["fix"], "state").starts_with("fixed")
 }
 /// What was put right in the last month, whoever did it.
-fn done() -> Vec<Value> {
+pub fn done() -> Vec<Value> {
     let state = PathBuf::from(home()).join(".local/state/zeno");
     let recent = |a: &Value| now() - a["at"].as_i64().unwrap_or(0) < 30 * 86400;
     let mut all: Vec<Value> = guard::list_at(&file("done.json"));

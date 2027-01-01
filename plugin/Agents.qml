@@ -248,9 +248,9 @@ Column {
                 id: track
                 x: limit.edge; width: parent.width - x - (limit.slim ? 50 : 230); y: 5; height: 6; radius: 3; color: Look.fillHover
                 Rectangle { visible: limit.says.used > 0; height: 6; radius: 3; width: Math.max(6, parent.width * grow.value); color: limit.says.used >= 0.9 ? Look.crit : limit.says.used >= 0.75 ? Look.warn : Look.accent }
-                Spring { id: grow; target: limit.says.used; frequency: 18; damping: 0.9; rest: 0.002 }
+                Spring { id: grow; target: limit.says.used; kind: Pace.unfold; rest: 0.002 }
               }
-              Label { x: track.x + track.width + 10; width: 40; height: 16; horizontalAlignment: Text.AlignRight; font.pixelSize: 12; font.features: ({ tnum: 1 }); text: Math.round(limit.says.used * 100) + "%" }
+              Roll { x: track.x + track.width + 50 - implicitWidth; y: (16 - implicitHeight) / 2; size: 12; weight: Font.Normal; text: Math.round(limit.says.used * 100) + "%" }
               Pieces.Plain { x: limit.slim ? limit.edge : parent.width - width; y: limit.slim ? 16 : 0; width: limit.slim ? parent.width - x : 166; height: 16; horizontalAlignment: limit.slim ? Text.AlignLeft : Text.AlignRight; text: limit.says.until ? page.t("renews").replace("%1", page.moment(limit.says.until)) : "" }
             }
           }
@@ -364,14 +364,14 @@ Column {
     onClicked: page.unfolded = !page.wide
     enabled: page.linked.length > 0
     Label { x: 4; height: parent.height; font.pixelSize: 12; color: Look.dim; text: page.t("others").replace("%1", page.others.length) }
-    Glyph { visible: page.linked.length > 0; anchors.right: parent.right; anchors.rightMargin: 14; height: parent.height; text: "󰅀"; font.pixelSize: 16; color: Look.dim; rotation: fold.value; Spring { id: fold; target: page.wide ? 180 : 0; frequency: 24; damping: 0.8; rest: 0.5 } }
+    Glyph { visible: page.linked.length > 0; anchors.right: parent.right; anchors.rightMargin: 14; height: parent.height; text: "󰅀"; font.pixelSize: 16; color: Look.dim; rotation: fold.value; Spring { id: fold; target: page.wide ? 180 : 0; kind: Pace.move; rest: 0.5 } }
   }
   Rectangle {
     id: rest
     visible: height > 1
     width: parent.width; radius: 12; color: Look.fill; clip: true
     height: opening.value * shelf.height
-    Spring { id: opening; target: page.facts !== null && page.wide ? 1 : 0; frequency: 22; damping: 0.9; rest: 0.002 }
+    Spring { id: opening; target: page.facts !== null && page.wide ? 1 : 0; kind: Pace.unfold; rest: 0.002 }
     Column {
       id: shelf
       width: parent.width

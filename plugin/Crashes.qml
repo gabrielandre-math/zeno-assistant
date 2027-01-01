@@ -6,6 +6,7 @@ import "."
 
 // What crashed, why, and what was done about it. The watcher writes the list and the repairs go into it.
 Item {
+  readonly property alias reel: reel_
   id: page
   required property var app
   property bool on: true
@@ -32,7 +33,7 @@ Item {
 
   function when(at) {
     var d = new Date(at * 1000), now = new Date(), days = Math.round((new Date(now.getFullYear(), now.getMonth(), now.getDate()) - new Date(d.getFullYear(), d.getMonth(), d.getDate())) / 86400000)
-    return (days === 0 ? app.t("cr.today") : days === 1 ? app.t("cr.yesterday") : d.toLocaleDateString(Qt.locale(), Locale.ShortFormat)) + ", " + Qt.formatTime(d, "HH:mm")
+    return (days === 0 ? app.t("cr.today") : days === 1 ? app.t("cr.yesterday") : d.toLocaleDateString(app.loc, Locale.ShortFormat)) + ", " + Qt.formatTime(d, "HH:mm")
   }
 
   Column {
@@ -58,9 +59,10 @@ Item {
 
   ListView {
     id: view
+    Reel { id: reel_; flick: view }
     anchors { fill: parent; margins: 14 }
     clip: true; spacing: 10; boundsBehavior: Flickable.StopAtBounds
-    C.ScrollBar.vertical: C.ScrollBar { policy: C.ScrollBar.AsNeeded }
+    C.ScrollBar.vertical: Rail {}
     // A number, so that news about one crash does not rebuild the others.
     model: page.list.length
     delegate: Rectangle {
@@ -153,7 +155,7 @@ Item {
             readonly property bool wide: page.open[row.fix && row.fix.id] === true
             onClicked: { var o = Object.assign({}, page.open); o[row.fix.id] = !wide; page.open = o }
             Label { id: count; x: 8; height: parent.height; font.pixelSize: 12; color: Look.dim; text: page.app.t(row.files.length === 1 ? "cr.file" : "cr.files").replace("%1", row.files.length) }
-            Glyph { anchors.right: parent.right; anchors.rightMargin: 8; height: parent.height; text: "󰅀"; font.pixelSize: 14; color: Look.dim; rotation: fold.value; Spring { id: fold; target: page.open[row.fix && row.fix.id] === true ? 180 : 0; frequency: 24; damping: 0.8; rest: 0.5 } }
+            Glyph { anchors.right: parent.right; anchors.rightMargin: 8; height: parent.height; text: "󰅀"; font.pixelSize: 14; color: Look.dim; rotation: fold.value; Spring { id: fold; target: page.open[row.fix && row.fix.id] === true ? 180 : 0; kind: Pace.move; rest: 0.5 } }
           }
           Column {
             visible: page.open[row.fix && row.fix.id] === true; width: parent.width; spacing: 3

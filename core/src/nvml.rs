@@ -14,6 +14,17 @@ pub struct Nvml {
     lib: *mut c_void,
 }
 
+/// An open library holds some 20 MB: who reads only now and then opens it again each time.
+impl Drop for Nvml {
+    fn drop(&mut self) {
+        if let Some(p) = self.sym(c"nvmlShutdown") {
+            let f: extern "C" fn() -> c_int = unsafe { std::mem::transmute(p) };
+            f();
+        }
+        unsafe { libc::dlclose(self.lib) };
+    }
+}
+
 impl Nvml {
     pub fn open(library: &str) -> Option<Nvml> {
         unsafe {

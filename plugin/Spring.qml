@@ -10,9 +10,15 @@ FrameAnimation {
   property real target: 0
   property real value: 0
   property real velocity: 0
-  property real frequency: 24
-  property real damping: 0.86
+  // One of the springs of Pace.
+  property var kind: Pace.move
+  property real frequency: kind[0]
+  property real damping: kind[1]
   property real rest: 0.001
+  // Where it starts when what it moves has just been built: without it, a thing made already open would be there with no way in.
+  property var from: undefined
+  // Only light goes by it, so it stays when less motion is asked for.
+  property bool fades: false
   property bool ready: false
 
   running: false
@@ -23,13 +29,16 @@ FrameAnimation {
     running = false
   }
 
+  // Started by hand: with less motion it is simply there.
+  onRunningChanged: if (running && !fades && Style.reduceMotion) jump(target)
   onTargetChanged: {
-    if (!ready || Style.reduceMotion) jump(target)
+    if (!ready || Style.reduceMotion && !fades) jump(target)
     else running = true
   }
   Component.onCompleted: {
-    value = target
+    value = from === undefined || Style.reduceMotion ? target : from
     ready = true
+    if (value !== target) running = true
   }
 
   onTriggered: {
