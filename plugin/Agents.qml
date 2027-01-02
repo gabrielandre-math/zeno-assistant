@@ -27,6 +27,12 @@ Column {
 
   property var facts: null
   property string raw: ""
+  // "links": only the services the assistant is connected to, which have a page of their own.
+  property string only: ""
+  readonly property bool whole: only === ""
+  signal wanted(string place)
+  // What scrolls this page.
+  property Reel wheel: null
   property string main: ""
   readonly property var all: known.map(function(k) {
     var f = facts || { have: [], art: {}, accounts: [], usage: [] }, a = Object.assign({ plan: "", limits: [], note: "", stale: 0 }, k)
@@ -175,9 +181,9 @@ Column {
   Assistant { visible: page.facts !== null; width: parent.width; page: page }
 
   // ---- signed in
-  Pieces.Head { text: page.t("on") }
+  Pieces.Head { visible: page.whole; text: page.t("on") }
   Rectangle {
-    visible: page.facts !== null && !page.linked.length
+    visible: page.whole && page.facts !== null && !page.linked.length
     width: parent.width; height: 74; radius: 12; color: Look.fill
     Column {
       x: 16; anchors.verticalCenter: parent.verticalCenter; width: parent.width - 32; spacing: 4
@@ -186,7 +192,7 @@ Column {
     }
   }
   Repeater {
-    model: page.cards.length
+    model: page.whole ? page.cards.length : 0
     Rectangle {
       id: card
       required property int index
@@ -275,7 +281,7 @@ Column {
   }
 
   Rectangle {
-    visible: page.linked.some(function(a) { return page.able.indexOf(a.id) >= 0 })
+    visible: page.whole && page.linked.some(function(a) { return page.able.indexOf(a.id) >= 0 })
     width: parent.width; height: 60; radius: 12; color: Look.fill
     Column {
       x: 16; anchors.verticalCenter: parent.verticalCenter; width: parent.width - more.width - 44; spacing: 3
@@ -289,12 +295,12 @@ Column {
     }
   }
 
-  Pieces.Plain { visible: page.linked.some(function(a) { return page.able.indexOf(a.id) >= 0 }); width: parent.width; leftPadding: 4; topPadding: 2; wrapMode: Text.Wrap; text: page.t("sent") }
+  Pieces.Plain { visible: page.whole && page.linked.some(function(a) { return page.able.indexOf(a.id) >= 0 }); width: parent.width; leftPadding: 4; topPadding: 2; wrapMode: Text.Wrap; text: page.t("sent") }
 
   // ---- what each one is for
-  Pieces.Head { visible: page.facts !== null; text: page.t("roles") }
+  Pieces.Head { visible: page.whole && page.facts !== null; text: page.t("roles") }
   Board {
-    visible: page.facts !== null
+    visible: page.whole && page.facts !== null
     Column {
       width: parent.width; spacing: 3
       Label { text: page.t("main") }
@@ -307,9 +313,9 @@ Column {
     }
     Pieces.Plain { visible: !page.ready.length; text: page.t("main.nobody") }
   }
-  Pieces.Head { visible: page.facts !== null; text: page.t("watch") }
+  Pieces.Head { visible: page.whole && page.facts !== null; text: page.t("watch") }
   Board {
-    visible: page.facts !== null
+    visible: page.whole && page.facts !== null
     Pieces.Plain { width: parent.width; wrapMode: Text.Wrap; text: page.t(page.guarded ? "watch.note" : "watch.away") }
     Column {
       visible: page.guarded; width: parent.width
@@ -360,7 +366,7 @@ Column {
   property bool unfolded: false
   readonly property bool wide: unfolded || (facts !== null && !linked.length)
   Press {
-    visible: page.facts !== null; width: parent.width; height: 40; radius: 12; hover: Look.fill
+    visible: page.whole && page.facts !== null; width: parent.width; height: 40; radius: 12; hover: Look.fill
     onClicked: page.unfolded = !page.wide
     enabled: page.linked.length > 0
     Label { x: 4; height: parent.height; font.pixelSize: 12; color: Look.dim; text: page.t("others").replace("%1", page.others.length) }
@@ -371,7 +377,7 @@ Column {
     visible: height > 1
     width: parent.width; radius: 12; color: Look.fill; clip: true
     height: opening.value * shelf.height
-    Spring { id: opening; target: page.facts !== null && page.wide ? 1 : 0; kind: Pace.unfold; rest: 0.002 }
+    Spring { id: opening; target: page.whole && page.facts !== null && page.wide ? 1 : 0; kind: Pace.unfold; rest: 0.002 }
     Column {
       id: shelf
       width: parent.width

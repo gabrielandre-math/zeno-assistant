@@ -7,6 +7,8 @@ import "."
 WheelHandler {
   id: reel
   property Flickable flick: null
+  // A list inside a page: the wheel that is moving the page goes on moving it over the list, and at an end of the list it is the page that moves.
+  property Reel outer: null
   // Pixels for one notch.
   property real step: 100
   parent: flick
@@ -61,12 +63,15 @@ WheelHandler {
   }
   // Runs until that stretch of the page is in sight.
   function see(y, tall) { var at = roll.running ? roll.target : flick.contentY, goal = y < at ? y : y + tall > at + flick.height ? y + tall - flick.height : at; if (Math.abs(goal - at) > 0.5) to(goal) }
+  // A list keeps for itself a wheel it has no use for, unless it is told to stand still.
+  function pass(w) { w.accepted = false; if (outer && flick.interactive) { flick.interactive = false; Qt.callLater(function() { flick.interactive = true }) } }
   onWheel: function(w) {
-    if (bottom - top < 1) { w.accepted = false; return }
+    if (bottom - top < 1 || outer && outer.going) { pass(w); return }
     var d = w.angleDelta.y, fine = w.pixelDelta.y && Math.abs(d) % 120 !== 0
     if (!d && !fine) { w.accepted = false; return }
     if (fine) { roll.running = false; put(Math.max(top, Math.min(bottom, flick.contentY - w.pixelDelta.y))); return }
     var base = roll.running ? roll.target : flick.contentY, goal = base - d / 120 * step
+    if (outer && !roll.running && (base <= top + 0.5 && d > 0 || base >= bottom - 0.5 && d < 0)) { pass(w); return }
     // Already at the end: only a hint that there is no more.
     if (!roll.running && (base <= top + 0.5 && d > 0 || base >= bottom - 0.5 && d < 0)) { if (Style.reduceMotion) return; ended = true; roll.jump(flick.contentY); roll.target = base; roll.velocity = d > 0 ? -460 : 460; roll.running = true; return }
     to(goal); turned()

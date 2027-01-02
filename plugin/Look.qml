@@ -17,7 +17,11 @@ QtObject {
     onLoaded: { try { look.prefs = Object.assign({}, look.defaults, JSON.parse(text())) } catch (e) { look.prefs = look.defaults } }
   }
   // A day without its year: 05/11 is another day for whoever reads the month first.
-  readonly property string shortDay: String(prefs.lang || Commons.I18n.language).indexOf("en") === 0 ? "MMM d" : "dd/MM"
+  readonly property string shortDay: {
+    var l = String(prefs.lang || Commons.I18n.language)
+    return /^(en|fil)/.test(l) ? "MMM d" : /^(ja|ko|zh)/.test(l) ? "M/d" : /^hu/.test(l) ? "MM.dd." : /^lt/.test(l) ? "MM-dd" : /^nl/.test(l) ? "dd-MM"
+      : /^(bg|cs|da|de|et|fi|hr|is|lv|no|pl|ro|ru|sk|sl|sr|tr|uk)/.test(l) ? "dd.MM" : "dd/MM"
+  }
   function choose(key, value) {
     var n = Object.assign({}, prefs); n[key] = value
     if (key === "accent") n.auto = false

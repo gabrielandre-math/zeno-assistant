@@ -156,7 +156,7 @@ There is no telemetry. The conversation, the notes and the record of the compute
 - It is made for Omarchy 4.6 and Hyprland 0.57. It does not run on other desktops.
 - I use it on one computer, with an NVIDIA card and two screens. If yours is different, your report helps a lot.
 - An agent can be wrong. Read what it proposes before you approve it.
-- The interface is in English and Brazilian Portuguese, and follows the language of Omarchy.
+- The interface is in 40 languages and follows the one of Omarchy. The translations were not read by native speakers yet: if one is wrong, open an issue.
 - [Skerry](https://github.com/gabrielandre-math/skerry) already has this assistant inside. Use one or the other.
 
 ## License

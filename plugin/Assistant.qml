@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Window
+import QtQuick.Controls.Basic as C
 import Quickshell
 import Quickshell.Io
 import "."
@@ -63,12 +64,15 @@ Column {
   }
   function connect(key, id) { adding = ""; if (key === "local") { Services.enter(id); return } page.terminal("link", "'" + tool + "' team assistant connect '" + key + "' '" + id.replace(/'/g, "") + "'") }
   property string adding: ""
-  property bool shelfOpen: false
-  // Every other service that was seen to answer. Read only when the person looks for one.
+  property bool shelfOpen: !page.whole
+  // Every other service that was seen to answer.
   property var more: []
   readonly property var subjects: ["tasks", "mail", "calendar", "files", "notes", "design", "code", "databases", "sales", "money", "data", "law", "health", "science", "learning", "travel", "shopping"]
   property string subject: ""
-  FileView { path: root.shelfOpen || root.more.length ? Qt.resolvedUrl("Kit/directory.json").toString().replace("file://", "") : ""; printErrors: false; onLoaded: { try { root.more = JSON.parse(text()).links } catch (e) {} } }
+  FileView { path: root.conf.on && !page.whole ? Qt.resolvedUrl("Kit/directory.json").toString().replace("file://", "") : ""; printErrors: false; onLoaded: { try { root.more = JSON.parse(text()).links } catch (e) {} } }
+  // All there is to connect: first the ones everybody uses, then the others, from the most used to the least.
+  readonly property var whole: spare.concat(more.filter(function(s) { return !links.some(function(l) { return l.id === s.id }) }))
+  function many(n) { return n.toLocaleString(page.place, "f", 0) }
   function bare(s) { return s.normalize("NFD").replace(/[\u0300-\u036f]/g, "").toLowerCase() }
 
   component Line: Rectangle { width: parent ? parent.width : 0; height: 1; color: Look.line }
@@ -89,8 +93,10 @@ Column {
     Item { id: right; width: childrenRect.width; height: childrenRect.height; anchors.right: setting.slim ? undefined : parent.right; y: setting.slim ? says.height + 10 : (setting.height - height) / 2 }
   }
 
-  Pieces.Head { text: root.t("head") }
+  // The services have a page of their own; there this part only shows while the assistant is off.
+  Pieces.Head { visible: root.page.whole || !root.conf.on; text: root.t("head") }
   Rectangle {
+    visible: root.page.whole || !root.conf.on
     width: parent.width; height: about.height + 32; radius: 12; color: Look.fill
     Column {
       id: about
@@ -176,9 +182,15 @@ Column {
   }
 
   // ---- connections
-  Pieces.Head { visible: root.conf.on; text: root.t("links") }
+  Press {
+    visible: root.conf.on && root.page.whole; width: parent.width; height: 52; radius: 12; base: Look.fill; hover: Look.fillHover
+    onClicked: root.page.wanted("links")
+    Row { x: 16; height: parent.height; spacing: 8; Repeater { model: root.open.slice(0, 6); ServiceMark { required property var modelData; anchors.verticalCenter: parent.verticalCenter; size: 18; service: modelData.id } } Label { height: parent.height; leftPadding: root.open.length ? 6 : 0; text: root.t("links") } }
+    Label { anchors.right: parent.right; anchors.rightMargin: 42; height: parent.height; color: Look.dim; text: root.open.length || "" }
+    Glyph { anchors.right: parent.right; anchors.rightMargin: 16; height: parent.height; text: "󰅂"; font.pixelSize: 16; color: Look.dim }
+  }
   Rectangle {
-    visible: root.conf.on
+    visible: root.conf.on && !root.page.whole
     width: parent.width; height: all.height + 12; radius: 12; color: Look.fill
     Column {
       id: all
@@ -214,15 +226,22 @@ Column {
         width: parent.width; height: 48; radius: 12; hover: Look.fill
         onClicked: { root.shelfOpen = !root.shelfOpen; root.adding = "" }
         Label { x: 16; height: parent.height; text: root.t(page.busy === "link" ? "waiting" : "add") }
+        Label { anchors.right: parent.right; anchors.rightMargin: 42; height: parent.height; color: Look.dim; text: root.more.length ? root.many(root.whole.length) : "" }
         Glyph { anchors.right: parent.right; anchors.rightMargin: 16; height: parent.height; text: "󰅀"; font.pixelSize: 16; color: Look.dim; rotation: fold.value; Spring { id: fold; target: root.shelfOpen ? 180 : 0; kind: Pace.move; rest: 0.5 } }
       }
       Item {
         width: parent.width; height: opening.value * (shelf.height + 14); clip: true; visible: height > 1
-        Spring { id: opening; target: root.shelfOpen ? 1 : 0; kind: Pace.unfold; rest: 0.002 }
+        Spring { id: opening; target: root.shelfOpen ? 1 : 0; kind: Pace.unfold; rest: 0.002; onRunningChanged: if (!running && root.shelfOpen) shelf.show() }
         Column {
           id: shelf
           x: 12; width: parent.width - 24; spacing: 10
-          Field { id: find; width: parent.width; height: 38; size: 13; hint: root.t("find") }
+          // Open, it is brought into sight whole.
+          function show() { if (root.page.wheel) root.page.wheel.see(shelf.mapToItem(root.page.wheel.flick.contentItem, 0, 0).y - 58, shelf.height + 80) }
+          Item {
+            width: parent.width; height: 38
+            Field { id: find; anchors.fill: parent; size: 13; hint: root.t("find"); onTextChanged: grid.home() }
+            Label { anchors.right: parent.right; anchors.rightMargin: 14; height: parent.height; font.pixelSize: 12; color: Look.dim; visible: !!find.text.trim() || root.subject !== ""; text: root.many(grid.fitting.length) }
+          }
           Flow {
             width: parent.width; spacing: 6
             Repeater {
@@ -232,45 +251,47 @@ Column {
                 required property string modelData
                 readonly property bool on: root.subject === modelData
                 width: word.implicitWidth + 22; height: 28; radius: 14; base: on ? Look.fillHover : "transparent"; hover: Look.fillHover
-                onClicked: { root.subject = on ? "" : modelData; root.adding = "" }
+                onClicked: { root.subject = on ? "" : modelData; root.adding = ""; grid.home() }
                 Rectangle { anchors.fill: parent; radius: 14; color: "transparent"; border.width: topic.on ? 1.5 : 1; border.color: topic.on ? Look.accent : Look.line }
                 Label { id: word; anchors.centerIn: parent; font.pixelSize: 12; color: topic.on ? Look.text : Look.dim; text: root.t("of." + topic.modelData) }
               }
             }
           }
-          Grid {
+          GridView {
             id: grid
             readonly property var fitting: {
               var said = root.bare(find.text.trim()), about = root.subject
-              if (!said && !about) return root.spare
-              var fits = function(s) { return (!said || root.bare(s.name + " " + s.id).indexOf(said) >= 0) && (!about || (s.of || []).indexOf(about) >= 0) }
-              var list = root.spare.filter(fits).concat(root.more.filter(function(s) { return fits(s) && !root.links.some(function(l) { return l.id === s.id }) }))
+              if (!said && !about) return root.whole
+              var list = root.whole.filter(function(s) { return (!said || root.bare(s.name + " " + s.id).indexOf(said) >= 0) && (!about || (s.of || []).indexOf(about) >= 0) })
               // What begins with the word comes before what only has it inside.
               return said ? list.filter(function(s) { return root.bare(s.name).indexOf(said) === 0 }).concat(list.filter(function(s) { return root.bare(s.name).indexOf(said) !== 0 })) : list
             }
-            readonly property var found: fitting.slice(0, 60)
-            width: parent.width; columns: Math.max(2, Math.floor(width / 190)); columnSpacing: 6; rowSpacing: 6
-            Repeater {
-              model: grid.found
+            readonly property int columns: Math.max(2, Math.floor(width / 190))
+            function home() { turn.stop(); contentY = 0 }
+            Reel { id: turn; flick: grid; outer: root.page.wheel }
+            C.ScrollBar.vertical: Rail {}
+            // Half a line at the end says that there is more.
+            width: parent.width + 6; height: Math.min(Math.ceil(fitting.length / columns) * cellHeight, cellHeight * 7.5); visible: fitting.length > 0; clip: true
+            cellWidth: Math.floor(width / columns); cellHeight: 52; boundsBehavior: Flickable.StopAtBounds; cacheBuffer: 200
+            model: fitting
+            delegate: Item {
+              id: cell
+              required property var modelData
+              width: grid.cellWidth; height: grid.cellHeight
               Press {
                 id: one
-                required property var modelData
-                readonly property bool chosen: root.adding === modelData.id
-                width: (grid.width - (grid.columns - 1) * 6) / grid.columns; height: 46; radius: 11; hover: Look.fillHover; base: chosen ? Look.fillHover : "transparent"
+                readonly property bool chosen: root.adding === cell.modelData.id
+                width: parent.width - 6; height: 46; radius: 11; hover: Look.fillHover; base: chosen ? Look.fillHover : "transparent"
                 Rectangle { anchors.fill: parent; radius: 11; color: "transparent"; border.width: one.chosen ? 1.5 : 1; border.color: one.chosen ? Look.accent : Look.line }
-                onClicked: if (root.hands.length === 1) root.connect(root.hands[0].key, modelData.id); else root.adding = one.chosen ? "" : modelData.id
-                ServiceMark { x: 13; anchors.verticalCenter: parent.verticalCenter; size: 20; service: one.modelData.id; given: one.modelData }
-                Label { x: 43; width: parent.width - 52; height: parent.height; font.pixelSize: 12; text: one.modelData.name }
+                onClicked: if (root.hands.length === 1) root.connect(root.hands[0].key, cell.modelData.id); else { root.adding = one.chosen ? "" : cell.modelData.id; if (root.adding) Qt.callLater(shelf.show) }
+                ServiceMark { x: 13; anchors.verticalCenter: parent.verticalCenter; size: 20; service: cell.modelData.id; given: cell.modelData }
+                Label { x: 43; width: parent.width - 52; height: parent.height; font.pixelSize: 12; text: cell.modelData.name }
               }
             }
           }
-          Label {
-            readonly property int rest: find.text.trim() || root.subject ? grid.fitting.length - grid.found.length : root.more.length
-            visible: rest > 0 || grid.fitting.length === 0 && !/^https:/.test(find.text.trim()); width: parent.width; height: 28; font.pixelSize: 12; color: Look.dim
-            text: rest > 0 ? root.t(find.text.trim() || root.subject ? "rest" : "others").arg(rest.toLocaleString(root.page.place, "f", 0)) : root.t("none")
-          }
+          Label { visible: !grid.fitting.length && !/^https:/.test(find.text.trim()); width: parent.width; height: 28; font.pixelSize: 12; color: Look.dim; text: root.t("none") }
           Row {
-            visible: /^https:\/\/\S+\.\S+$/.test(find.text.trim()) && !grid.found.length; spacing: 8
+            visible: /^https:\/\/\S+\.\S+$/.test(find.text.trim()) && !grid.fitting.length; spacing: 8
             Label { height: 36; font.pixelSize: 12; color: Look.dim; text: root.t("which") }
             Repeater { model: root.hands; Pieces.Pick { required property var modelData; agent: modelData; text: root.called(modelData); on: false; onClicked: root.connect(modelData.key, find.text.trim()) } }
           }
@@ -283,5 +304,5 @@ Column {
       }
     }
   }
-  Pieces.Plain { visible: root.conf.on; width: parent.width; leftPadding: 4; topPadding: 2; wrapMode: Text.Wrap; elide: Text.ElideNone; text: root.t("links.note") }
+  Pieces.Plain { visible: root.conf.on && !root.page.whole; width: parent.width; leftPadding: 4; topPadding: 2; wrapMode: Text.Wrap; elide: Text.ElideNone; text: root.t("links.note") }
 }
