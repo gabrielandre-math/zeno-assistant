@@ -305,10 +305,12 @@ pub(crate) fn held() -> bool {
 /// the web, "glance" only searches the web, "read" has nothing but what it was given), and what to look at.
 pub(crate) struct Way<'a> { pub shape: &'a str, pub mode: &'a str, pub picture: Option<PathBuf>, pub limit: Duration, pub step: &'a (dyn Fn(&str) + Sync),
     /// Words that go along for this task alone.
-    pub extra: &'a [String] }
+    pub extra: &'a [String],
+    /// Somebody is waiting: how long it may go on only looking before it has to answer with what it has.
+    pub soon: Option<Duration> }
 
 /// What a command is for, by the first word in it that says something.
-fn kind_of(command: &str) -> &'static str {
+pub(crate) fn kind_of(command: &str) -> &'static str {
     command.split(|c: char| !c.is_ascii_alphanumeric() && c != '-' && c != '_').find_map(|w| match w {
         "du" | "df" | "find" | "fd" | "ncdu" | "btrfs" => Some("size"),
         "journalctl" | "coredumpctl" | "dmesg" => Some("logs"),
@@ -375,15 +377,23 @@ pub(crate) fn work(who: &Member, dir: &Path, desk: &Path, all: &[PathBuf], ask: 
     // Straight to a file, so that what was done is known even when the work is cut short.
     c.stdin(std::process::Stdio::null()).stdout(std::fs::File::create(&log).ok()?).stderr(std::fs::File::create(dir.join("log.err")).ok()?);
     let mut child = c.spawn().ok()?;
-    let end = std::time::Instant::now() + way.limit;
-    let (mut seen, mut at, mut asked) = (0usize, "", 0usize);
+    let began = std::time::Instant::now();
+    let (end, mut heard) = (began + way.limit, began);
+    let (mut seen, mut at, mut asked, mut turn) = (0usize, "", 0usize, 0usize);
     // A small question that keeps asking is stopped with what it already has.
     let most = if way.mode == "link" { crate::assistant::calls(&who.size) + 4 } else { usize::MAX };
     loop {
         match child.try_wait() {
             Ok(Some(_)) => break,
-            Ok(None) if std::time::Instant::now() < end => std::thread::sleep(Duration::from_millis(700)),
-            _ => { let _ = child.kill(); let _ = child.wait(); return None; }
+            Ok(None) if std::time::Instant::now() < end && !now_please(dir) => std::thread::sleep(Duration::from_millis(700)),
+            _ => return late(&mut child, dir),
+        }
+        turn += 1;
+        if way.soon.is_some() && turn % 8 == 0 {
+            crate::running::rein(child.id(), false);
+            // Not a word for minutes and nothing running: the service stopped answering. What there is goes to a new try.
+            if heard.elapsed() > SILENT && !crate::running::busy(child.id()) { return late(&mut child, dir); }
+            if way.soon.is_some_and(|s| began.elapsed() > s) && crate::running::only_looked(&log) { return late(&mut child, dir); }
         }
         let size = std::fs::metadata(&log).map_or(0, |m| m.len() as usize);
         // Nothing that is worth reading is this long: it is talking to itself, or a file came out whole.
@@ -393,6 +403,7 @@ pub(crate) fn work(who: &Member, dir: &Path, desk: &Path, all: &[PathBuf], ask: 
             let now = new.lines().filter_map(step_of).last();
             asked += new.lines().filter(|l| l.contains("\"item.completed\"") && l.contains("\"mcp_tool_call\"") || l.contains("\"tool_use\"") && l.contains("\"mcp__")).count();
             seen = size;
+            heard = std::time::Instant::now();
             if asked > most { let _ = child.kill(); let _ = child.wait(); break; }
             if let Some(s) = now.filter(|s| *s != at) { at = s; (way.step)(s); }
         }
@@ -406,6 +417,19 @@ pub(crate) fn work(who: &Member, dir: &Path, desk: &Path, all: &[PathBuf], ask: 
     let mut files = touched(dir, desk, all);
     files.extend(v["files"].as_array().into_iter().flatten().filter_map(Value::as_str).map(|f| full(f, desk)));
     v.is_object().then_some((v, files))
+}
+
+/// How long an agent may go without writing a line while none of its commands runs.
+const SILENT: Duration = Duration::from_secs(240);
+/// The person asked for the answer with what there is.
+fn now_please(dir: &Path) -> bool { dir.join("now").exists() }
+/// The time is over. What it had found is still in its log, and whoever called can make the answer out of it.
+fn late<T>(child: &mut std::process::Child, dir: &Path) -> Option<T> {
+    crate::running::rein(child.id(), true);
+    let _ = child.kill();
+    let _ = child.wait();
+    let _ = std::fs::write(dir.join("cut"), "");
+    None
 }
 
 const LONGEST: usize = 128 << 20;
@@ -581,7 +605,7 @@ fn repair(job: &Value) {
     tidy(&dir);
     let was = health();
     let lang = w.speaks();
-    let answer = work(&who, &dir, &desk, &all, &request(&all, lang), &Way { shape: SHAPE, mode: "write", picture: None, limit: Duration::from_secs(3000), step: &|_| (), extra: &[] });
+    let answer = work(&who, &dir, &desk, &all, &request(&all, lang), &Way { shape: SHAPE, mode: "write", picture: None, limit: Duration::from_secs(3000), step: &|_| (), extra: &[], soon: None });
     let mut done = load(&base().join("done.json"));
     if !done.is_object() { done = json!({}); }
     let key = mark(job);

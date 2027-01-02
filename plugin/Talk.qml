@@ -144,7 +144,7 @@ Stage {
           Plain { visible: row.job.kind === "brief" || row.job.kind === "news"; font.pixelSize: 12; text: talk.t(row.job.kind) + ", " + Services.when(row.job.began || 0) }
 
           // What each account is at
-          Doing { visible: row.going && !(row.job.parts || []).length; job: row.job }
+          Doing { id: pace; visible: row.going && !(row.job.parts || []).length; job: row.job }
           Column {
             visible: row.going && (row.job.parts || []).length > 0; width: parent.width; spacing: 6
             Repeater {
@@ -229,6 +229,7 @@ Stage {
             Row {
               anchors.right: parent.right; spacing: 2
               Press { visible: !row.going && !!row.job.cause; width: copy.implicitWidth + 16; height: 22; radius: 7; Plain { id: copy; anchors.centerIn: parent; text: talk.t(copied.running ? "copied" : "copy") } onClicked: { Quickshell.clipboardText = [row.job.cause, row.more].concat((row.job.shows || []).map(function(s) { return s.kind === "table" ? s.title + "\n" + [s.columns].concat(s.rows).map(function(r) { return r.join("\t") }).join("\n") : s.points ? s.title + "\n" + s.points.map(function(p) { return p.label + "\t" + p.values.join("\t") }).join("\n") : "" })).filter(Boolean).join("\n\n"); copied.restart() } Timer { id: copied; interval: 1600 } }
+              Press { visible: pace.visible && row.job.kind === "ask" && row.job.state === "working" && row.job.step !== "write" && pace.past >= 30; width: sooner.implicitWidth + 16; height: 22; radius: 7; Plain { id: sooner; anchors.centerIn: parent; text: talk.t("now") } onClicked: Services.run(["now", row.job.id]) }
               Press { visible: row.going; width: stop.implicitWidth + 16; height: 22; radius: 7; Plain { id: stop; anchors.centerIn: parent; text: talk.t("stop") } onClicked: Services.run(["cancel", row.job.id]) }
             }
           }

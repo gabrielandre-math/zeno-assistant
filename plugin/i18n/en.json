@@ -58,6 +58,7 @@
   "as.undo": "Undo",
   "as.copy": "Copy",
   "as.copied": "Copied",
+  "as.now": "Answer now",
   "as.stop": "Stop",
   "as.selected": "Selected text, %1 characters",
   "as.wrong": "The request could not be made",

@@ -58,6 +58,7 @@
   "as.undo": "Desfazer",
   "as.copy": "Copiar",
   "as.copied": "Copiado",
+  "as.now": "Responder agora",
   "as.stop": "Parar",
   "as.selected": "Texto selecionado, %1 caracteres",
   "as.wrong": "O pedido não pôde ser feito",
