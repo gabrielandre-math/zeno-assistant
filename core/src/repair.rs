@@ -569,7 +569,7 @@ fn repair(job: &Value) {
     if !copy(&dir, &all) { return give_up("copy"); }
     tidy(&dir);
     let was = health();
-    let lang = if w.get("g.code") == "pt_BR" { "Brazilian Portuguese" } else { "English" };
+    let lang = w.speaks();
     let answer = work(&who, &dir, &desk, &all, &request(&all, lang), &Way { shape: SHAPE, mode: "write", picture: None, limit: Duration::from_secs(3000), step: &|_| (), extra: &[] });
     let mut done = load(&base().join("done.json"));
     if !done.is_object() { done = json!({}); }
@@ -587,7 +587,7 @@ fn repair(job: &Value) {
         println!("repair {name}: undone, {e}");
     }
     let paths: Vec<String> = files.iter().map(|f| f.to_string_lossy().into_owned()).collect();
-    let (command, can) = root::proposal(&text(&v, "command"));
+    let (command, can) = root::proposal(&text(&v, "command"), root::Reach::Proposed);
     let fix = json!({ "id": name, "state": state, "agent": id, "name": by, "cause": text(&v, "cause"), "did": text(&v, "did"), "certainty": text(&v, "certainty"), "files": paths, "command": command, "can": can, "why": text(&v, "why"), "details": text(&v, "details"), "at": now() });
     let _ = save(&dir.join("report.json"), serde_json::to_string_pretty(&fix).unwrap_or_default().as_bytes());
     guard::note(&pid, fix.clone());
@@ -632,6 +632,8 @@ fn undo(id: &str) -> i32 {
 
 /// The step that needs root: the person sees the command and types the password. It is looked at again, for the report is only a file.
 fn apply(id: &str) -> i32 {
+    // Only the person presses it.
+    if root::by_agent() { return 3; }
     let w = words();
     let Some((dir, mut v)) = report(id) else { return 1 };
     let Some(line) = root::split(&text(&v, "command")).and_then(|c| root::accepted(&c, root::Reach::Proposed, &root::Here)) else { return 1 };

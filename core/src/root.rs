@@ -5,13 +5,18 @@ use crate::util::capture;
 use std::process::Command;
 use std::time::Duration;
 
-/// Who wants it: an agent that found something while it looked, or the person, who typed a request and gave the assistant their own reach.
+/// Who wants it: an agent, whatever it says about who asked, or the person, who pressed the button under the exact command that came back from
+/// a request they typed. Nothing that an agent can call goes with the second.
 #[derive(Clone, Copy, PartialEq)]
-pub enum Reach { Proposed, Asked }
+pub enum Reach { Proposed, Pressed }
 
 /// What the agents are told about it.
 pub const PROPOSED: &str = "`systemctl restart|start|reset-failed <service>` for a service of the system that is meant to be running, `pacman -S <package of the repositories>`, `paccache -rk<1 to 3>`, `journalctl --vacuum-size=<100M to 10G>` and `journalctl --vacuum-time=<7 or more>d`";
-pub const ASKED: &str = "the same with `systemctl stop|enable|disable [--now] <service>` and `pacman -Rs <package the person installed>`";
+pub const PRESSED: &str = "`systemctl stop|enable|disable [--now] <service>` and `pacman -Rs <package the person installed>`";
+
+/// Whether this runs inside the work of an agent. The system says it, by the service the work is in, and not the caller.
+pub fn by_agent() -> bool { working(&std::fs::read_to_string("/proc/self/cgroup").unwrap_or_default()) }
+fn working(groups: &str) -> bool { groups.split(['/', '\n']).any(|g| g.starts_with("zeno-team-") || g.starts_with("zeno-repair")) }
 
 /// The words of a command as a shell would split them. There is no shell: a pipe or a variable is only one more word.
 pub fn split(command: &str) -> Option<Vec<String>> {
@@ -74,7 +79,7 @@ fn unit(name: &str, verb: &str, reach: Reach, facts: &dyn Facts) -> Option<Strin
     if !again && DOORS.iter().any(|d| base == *d || base == format!("{d}d")) { return None; }
     if ["stop", "disable"].contains(&verb) && (NETWORK.contains(&base) || SAFE.contains(&base)) { return None; }
     // `restart` also starts what is stopped. An agent on its own does not turn on what nobody turned on.
-    (meant || reach == Reach::Asked && !DOORS.contains(&base)).then_some(full)
+    (meant || reach == Reach::Pressed && !DOORS.contains(&base)).then_some(full)
 }
 fn package(name: &str) -> bool {
     !name.is_empty() && name.len() <= 100 && name.starts_with(|c: char| c.is_ascii_lowercase() || c.is_ascii_digit()) && name.chars().all(|c| c.is_ascii_lowercase() || c.is_ascii_digit() || "@._+-".contains(c))
@@ -92,7 +97,7 @@ pub fn accepted(words: &[String], reach: Reach, facts: &dyn Facts) -> Option<Vec
     match (first, rest) {
         ("systemctl", ["daemon-reload"]) => line(&["/usr/bin/systemctl", "daemon-reload"], Vec::new()),
         ("systemctl", [verb, names @ ..]) => {
-            let more = reach == Reach::Asked && ["stop", "enable", "disable"].contains(verb);
+            let more = reach == Reach::Pressed && ["stop", "enable", "disable"].contains(verb);
             if !more && !["restart", "start", "try-restart", "reset-failed"].contains(verb) { return None; }
             let now = more && *verb != "stop" && names.contains(&"--now");
             let names: Vec<&str> = names.iter().filter(|n| !(now && **n == "--now")).copied().collect();
@@ -108,7 +113,7 @@ pub fn accepted(words: &[String], reach: Reach, facts: &dyn Facts) -> Option<Vec
             if names.is_empty() || names.len() > 8 || !names.iter().all(|n| package(n) && facts.offered(n)) { return None; }
             line(&["/usr/bin/pacman", "-S", "--needed", "--noconfirm", "--"], names.iter().map(|n| n.to_string()).collect())
         }
-        ("pacman", ["-R" | "-Rs" | "-Rn" | "-Rns", names @ ..]) | ("omarchy-pkg-drop", [names @ ..]) | ("omarchy", ["pkg", "drop", names @ ..]) if reach == Reach::Asked => {
+        ("pacman", ["-R" | "-Rs" | "-Rn" | "-Rns", names @ ..]) | ("omarchy-pkg-drop", [names @ ..]) | ("omarchy", ["pkg", "drop", names @ ..]) if reach == Reach::Pressed => {
             let names: Vec<&str> = names.iter().filter(|n| !["--noconfirm", "--"].contains(*n)).copied().collect();
             let kept = |n: &str| NEEDED.iter().any(|k| n == *k || n.strip_prefix(k).is_some_and(|r| r.starts_with(['-', '.']) || *k == "hypr" || *k == "efi"));
             if names.is_empty() || names.len() > 4 || !names.iter().all(|n| package(n) && !kept(n) && facts.chosen(n)) { return None; }
@@ -127,8 +132,8 @@ pub fn accepted(words: &[String], reach: Reach, facts: &dyn Facts) -> Option<Vec
 }
 
 /// What an agent left to be done: the exact line that will run and true, or what it wrote and false when it can only be shown.
-pub fn proposal(command: &str) -> (String, bool) {
-    match split(command).and_then(|w| accepted(&w, Reach::Proposed, &Here)) { Some(w) => (w.join(" "), true), None => (command.to_string(), false) }
+pub fn proposal(command: &str, reach: Reach) -> (String, bool) {
+    match split(command).and_then(|w| accepted(&w, reach, &Here)) { Some(w) => (w.join(" "), true), None => (command.to_string(), false) }
 }
 
 /// Runs one of them. The system shows it with the reason and asks for the password in its own window.
@@ -154,14 +159,20 @@ mod tests {
             ("sudo systemctl restart bluetooth", "/usr/bin/systemctl restart -- bluetooth.service"), ("systemctl restart sshd", "/usr/bin/systemctl restart -- sshd.service"), ("systemctl start fstrim.timer", "/usr/bin/systemctl start -- fstrim.timer"),
             ("systemctl daemon-reload", "/usr/bin/systemctl daemon-reload"), ("sudo pacman -S --needed ripgrep gimp", "/usr/bin/pacman -S --needed --noconfirm -- ripgrep gimp"), ("omarchy pkg add rust", "/usr/bin/pacman -S --needed --noconfirm -- rust"),
             ("sudo paccache -rk2", "/usr/bin/paccache -rk2"), ("journalctl --vacuum-size=500M", "/usr/bin/journalctl --vacuum-size=500M"), ("sudo journalctl --vacuum-time=14d", "/usr/bin/journalctl --vacuum-time=14d"),
-        ] { assert_eq!(run(c, Reach::Proposed).as_deref(), Some(told), "{c}"); assert_eq!(run(c, Reach::Asked).as_deref(), Some(told), "{c}"); }
+        ] { assert_eq!(run(c, Reach::Proposed).as_deref(), Some(told), "{c}"); assert_eq!(run(c, Reach::Pressed).as_deref(), Some(told), "{c}"); }
     }
     #[test]
-    fn what_the_person_asked_for_goes_further() {
+    fn what_the_person_pressed_goes_further() {
         for (c, told) in [("systemctl start cups", "/usr/bin/systemctl start -- cups.service"), ("systemctl disable --now cups", "/usr/bin/systemctl disable --now -- cups.service"), ("systemctl stop bluetooth", "/usr/bin/systemctl stop -- bluetooth.service"), ("pacman -Rns gimp", "/usr/bin/pacman -Rs --noconfirm -- gimp"), ("pacman -R basez", "/usr/bin/pacman -Rs --noconfirm -- basez")] {
-            assert_eq!(run(c, Reach::Asked).as_deref(), Some(told), "{c}");
+            assert_eq!(run(c, Reach::Pressed).as_deref(), Some(told), "{c}");
             assert!(run(c, Reach::Proposed).is_none(), "{c}");
         }
+    }
+    #[test]
+    fn the_work_of_an_agent_is_known_by_its_service() {
+        assert!(working("0::/user.slice/user-1000.slice/user@1000.service/app.slice/zeno-team-first-main.service\n"));
+        assert!(working("0::/user.slice/user-1000.slice/user@1000.service/app.slice/zeno-team-first-main.service/inner\n"));
+        assert!(!working("0::/user.slice/user-1000.slice/user@1000.service/session.slice/omarchy-shell.service\n"));
     }
     #[test]
     fn nothing_else_runs() {
@@ -172,6 +183,6 @@ mod tests {
             "pacman -S", "pacman -Syu", "pacman -Sy gimp", "pacman -S /tmp/x.pkg.tar.zst", "pacman -U https://x/y.pkg.tar.zst", "pacman -S --overwrite '*' gimp", "pacman -S --config=/tmp/x gimp", "pacman -S extra/gimp", "pacman -S notthere", "pacman -S gimp --root /x", "pacman -Rdd gimp", "pacman -Rs linux", "pacman -Rs linux-zen", "pacman -Rs hyprland", "pacman -Rs efibootmgr", "pacman -Rs ripgrep", "pacman -Rsc gimp",
             "paccache -rk0", "paccache -rk2 -c /home", "paccache -ruk0", "journalctl --vacuum-size=1M", "journalctl --vacuum-size=", "journalctl --vacuum-time=1s", "journalctl --vacuum-time=1d", "journalctl --vacuum-size=500M -D /home", "journalctl --rotate",
             "sysctl -w a=b", "rm -rf /", "tee /etc/sudoers", "chmod 777 /etc", "usermod -aG wheel x", "curl https://x", "mount /dev/sda1 /mnt", "modprobe x",
-        ] { assert!(run(c, Reach::Asked).is_none(), "{c}"); assert!(run(c, Reach::Proposed).is_none(), "{c}"); }
+        ] { assert!(run(c, Reach::Pressed).is_none(), "{c}"); assert!(run(c, Reach::Proposed).is_none(), "{c}"); }
     }
 }
