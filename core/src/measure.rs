@@ -1,6 +1,6 @@
 //! What takes the space of the disk. Every folder is walked once, by many hands at the same time, and it stops at its hour with what
 //! it has. What was measured is kept for some minutes, so that looking into one folder after that takes no time.
-use crate::repair::now;
+use crate::{evidence::Names, repair::now};
 use serde_json::{Value, json};
 use std::collections::{HashMap, HashSet};
 use std::os::unix::fs::MetadataExt;
@@ -150,21 +150,22 @@ fn day(at: i64) -> String {
 }
 
 /// The folders worth a line under `top`: each one under the one it is in, the largest first, and none that only repeats the one above.
-fn tree(nodes: &[(PathBuf, Sum, bool)], top: &Path, lines: usize) -> String {
+/// `call` says how a folder is written down.
+fn tree(nodes: &[(PathBuf, Sum, bool)], top: &Path, lines: usize, call: &mut dyn FnMut(&Path) -> String) -> String {
     let all: HashMap<&Path, &(PathBuf, Sum, bool)> = nodes.iter().map(|n| (n.0.as_path(), n)).collect();
     let Some(root) = all.get(top) else { return String::new() };
     let mut by: Vec<&(PathBuf, Sum, bool)> = nodes.iter().filter(|n| n.0.starts_with(top) && n.0 != top && n.1.bytes >= (root.1.bytes / 200).max(100 << 20)).collect();
     by.sort_by(|a, b| b.1.bytes.cmp(&a.1.bytes).then(a.0.cmp(&b.0)));
     by.truncate(lines);
     let keep: HashSet<&Path> = by.iter().map(|n| n.0.as_path()).collect();
-    let mut o = format!("{}{}  {}\n", if root.2 { "" } else { "at least " }, size(root.1.bytes), top.display());
-    fn put(o: &mut String, at: &Path, deep: usize, by: &[&(PathBuf, Sum, bool)], keep: &HashSet<&Path>) {
+    let mut o = format!("{}{}  {}\n", if root.2 { "" } else { "at least " }, size(root.1.bytes), call(top));
+    fn put(o: &mut String, at: &Path, deep: usize, by: &[&(PathBuf, Sum, bool)], keep: &HashSet<&Path>, call: &mut dyn FnMut(&Path) -> String) {
         for n in by.iter().filter(|n| n.0.ancestors().skip(1).find(|a| keep.contains(a) || *a == at) == Some(at)) {
-            o.push_str(&format!("{}{}{}  {}  (last change {})\n", "  ".repeat(deep), if n.2 { "" } else { "at least " }, size(n.1.bytes), n.0.display(), day(n.1.newest)));
-            put(o, &n.0, deep + 1, by, keep);
+            o.push_str(&format!("{}{}{}  {}  (last change {})\n", "  ".repeat(deep), if n.2 { "" } else { "at least " }, size(n.1.bytes), call(&n.0), day(n.1.newest)));
+            put(o, &n.0, deep + 1, by, keep, call);
         }
     }
-    put(&mut o, top, 1, &by, &keep);
+    put(&mut o, top, 1, &by, &keep, call);
     o
 }
 
@@ -184,30 +185,83 @@ fn recent(top: &Path) -> Option<Vec<(PathBuf, Sum, bool)>> {
     all.iter().any(|n| n.0 == top && top.components().count() < 9).then_some(all)
 }
 
-/// The report in words, for whoever asked: a folder, or the whole computer when none is given.
-pub fn told(top: Option<&Path>, limit: Duration) -> String {
-    if let Some(t) = top && let Some(all) = recent(t) { return format!("===== folders, as measured some minutes ago\n{}", tree(&all, t, 40)); }
-    let house = PathBuf::from(crate::util::home());
-    let roots: Vec<PathBuf> = match top { Some(t) => vec![t.to_path_buf()], None => [house.as_path(), Path::new("/var"), Path::new("/usr"), Path::new("/opt")].into_iter().map(Path::to_path_buf).collect() };
-    let f = walk(&roots, limit);
+fn head(f: &Found, roots: &[PathBuf], limit: Duration) -> String {
     let files: u64 = f.nodes.iter().filter(|n| roots.contains(&n.0)).map(|n| n.1.files).sum();
-    let mut o = format!("===== folders ({} files in {:.0} s, {})\n", files, f.took.as_secs_f64(), if f.whole { "everything was measured".into() } else { format!("stopped at the limit of {} s: where it says at least, there is more", limit.as_secs()) });
-    for (i, r) in roots.iter().enumerate() { o.push_str(&tree(&f.nodes, r, if i == 0 { 46 } else { 8 })); }
-    if shares(&house) { o.push_str("this disk compresses files and shares what is equal between copies: the folders can add up to more than what is used, and deleting one can give back less than its size\n"); }
+    format!("({files} files in {:.0} s, {})\n", f.took.as_secs_f64(), if f.whole { "everything was measured".into() } else { format!("stopped at the limit of {} s: where it says at least, there is more", limit.as_secs()) })
+}
+fn tail(f: &Found, at: &Path) -> String {
+    let mut o = String::new();
+    if shares(at) { o.push_str("this disk compresses files and shares what is equal between copies: the folders can add up to more than what is used, and deleting one can give back less than its size\n"); }
     if f.denied > 0 { o.push_str(&format!("{} folders could not be opened without the administrator and are not counted\n", f.denied)); }
+    if f.made.iter().any(|m| m.2.bytes > 200 << 20) {
+        o.push_str("\n===== inside those folders, what the tools make again when the project is built (already counted above)\n");
+        for (k, n, s) in f.made.iter().filter(|m| m.2.bytes > 200 << 20) { o.push_str(&format!("{}  {k}, in {n} folders\n", size(s.bytes))); }
+    }
+    o
+}
+
+/// The report of one folder that somebody named, in words. Nothing outside it is in the report.
+pub fn told(top: &Path, limit: Duration) -> String {
+    let mut call = |p: &Path| p.display().to_string();
+    if let Some(all) = recent(top) { return format!("===== folders, as measured some minutes ago\n{}", tree(&all, top, 40, &mut call)); }
+    let roots = [top.to_path_buf()];
+    let f = walk(&roots, limit);
+    let mut o = format!("===== folders {}{}", head(&f, &roots, limit), tree(&f.nodes, top, 46, &mut call));
     if !f.large.is_empty() {
         o.push_str("\n===== files of 1 GB or more\n");
         for (b, at, p) in f.large.iter().take(24) { o.push_str(&format!("{}  {}  {}\n", size(*b), day(*at), p.display())); }
         if f.large.len() > 24 { o.push_str(&format!("and {} more, {} in all\n", f.large.len() - 24, size(f.large.iter().map(|l| l.0).sum()))); }
     }
-    if f.made.iter().any(|m| m.2.bytes > 200 << 20) {
-        o.push_str("\n===== inside those folders, what the tools make again when the project is built (already counted above)\n");
-        for (k, n, s) in f.made.iter().filter(|m| m.2.bytes > 200 << 20) { o.push_str(&format!("{}  {k}, in {n} folders\n", size(s.bytes))); }
+    o + &tail(&f, top)
+}
+
+/// The places of the system that are the same on every computer.
+const PLACES: [(&str, &str); 6] = [("/var", "the system's data (/var)"), ("/var/cache/pacman/pkg", "  of it, packages already installed (/var/cache/pacman/pkg)"), ("/var/log", "  of it, logs (/var/log)"), ("/var/lib/docker", "  of it, docker (/var/lib/docker)"), ("/usr", "programs (/usr)"), ("/opt", "programs (/opt)")];
+/// The folders every person has, by the name they have in the settings.
+const SHELVES: [(&str, &str); 7] = [("DESKTOP", "Desktop"), ("DOWNLOAD", "Downloads"), ("DOCUMENTS", "Documents"), ("MUSIC", "Music"), ("PICTURES", "Pictures"), ("VIDEOS", "Videos"), ("PUBLICSHARE", "Public")];
+
+/// The sums of the whole computer, by places that every computer has. No name that the person gave is in it.
+fn sums(f: &Found, house: &Path, shelves: &[(PathBuf, &str)]) -> String {
+    let of = |p: &Path| f.nodes.iter().find(|n| n.0 == p).map(|n| (n.1.bytes, n.2));
+    let mut o = String::new();
+    let mut line = |bytes: u64, whole: bool, what: &str| if bytes >= 1 << 20 { o.push_str(&format!("{}{}  {what}\n", if whole { "" } else { "at least " }, size(bytes))); };
+    if let Some((all, whole)) = of(house) {
+        line(all, whole, "the person's own folder");
+        let (trash, kept, mut told) = (house.join(".local/share/Trash"), house.join(".cache"), 0);
+        for (p, what) in [(&kept, "  of it, what programs keep to be faster (~/.cache)"), (&trash, "  of it, the trash")].into_iter().chain(shelves.iter().map(|s| (&s.0, s.1))) {
+            let Some((b, w)) = of(p) else { continue };
+            line(b, w, &if what.starts_with(' ') { what.to_string() } else { format!("  of it, {what}") });
+            told += b;
+        }
+        let inside = || f.nodes.iter().filter(|n| n.0.parent() == Some(house));
+        let hidden = |n: &&(PathBuf, Sum, bool)| n.0.file_name().is_some_and(|x| x.to_string_lossy().starts_with('.'));
+        let own: u64 = inside().filter(hidden).filter(|n| n.0 != kept).map(|n| n.1.bytes).sum();
+        let own = own.saturating_sub(of(&trash).map_or(0, |t| t.0));
+        line(own, whole, "  of it, settings and data of programs (the other hidden folders)");
+        let rest: Vec<u64> = inside().filter(|n| !hidden(n) && !shelves.iter().any(|s| s.0 == n.0)).map(|n| n.1.bytes).collect();
+        line(rest.iter().sum(), whole, &format!("  of it, {} other folders that the person made, the largest with {}", rest.len(), size(rest.iter().copied().max().unwrap_or(0))));
+        line(all.saturating_sub(told + own + rest.iter().sum::<u64>()), whole, "  of it, files outside any folder");
     }
-    if top.is_none() {
-        let kept: Vec<Value> = f.nodes.iter().filter(|n| n.1.bytes >= 64 << 20).map(|n| json!([n.0, n.1.bytes, n.1.files, n.1.newest, n.2])).collect();
-        let _ = crate::util::save(&store(), json!({ "at": now(), "folders": kept }).to_string().as_bytes());
+    for (p, what) in PLACES { if let Some((b, w)) = of(Path::new(p)) { line(b, w, what); } }
+    if !f.large.is_empty() { o.push_str(&format!("{} files have 1 GB or more, {} in all\n", f.large.len(), size(f.large.iter().map(|l| l.0).sum()))); }
+    o
+}
+
+/// The whole computer. With `names`, for a person who is asking, the largest folders are there too, each with a word in the
+/// place of its name: the names stay here. Without it, only the sums.
+pub fn whole(limit: Duration, names: Option<&mut Names>) -> String {
+    let house = PathBuf::from(crate::util::home());
+    let roots: Vec<PathBuf> = [house.as_path(), Path::new("/var"), Path::new("/usr"), Path::new("/opt")].into_iter().map(Path::to_path_buf).collect();
+    let shelves: Vec<(PathBuf, &str)> = SHELVES.iter().map(|(k, n)| (PathBuf::from(crate::util::out(&["xdg-user-dir", k]).trim()), *n)).filter(|s| s.0.starts_with(&house) && s.0 != house).collect();
+    let f = walk(&roots, limit);
+    let mut o = format!("===== the whole computer, in sums {}{}", head(&f, &roots, limit), sums(&f, &house, &shelves));
+    if let Some(names) = names {
+        let at = house.to_string_lossy().into_owned();
+        o.push_str(&format!("\n===== the largest folders of the person (a word like name_1 stands for a name that stays on this computer: write it in the answer exactly like that, never in a command, and the person sees the real one)\n{}", tree(&f.nodes, &house, 24, &mut |p| names.place(&p.to_string_lossy(), &at))));
     }
+    o.push_str(&tail(&f, &house));
+    let kept: Vec<Value> = f.nodes.iter().filter(|n| n.1.bytes >= 64 << 20).map(|n| json!([n.0, n.1.bytes, n.1.files, n.1.newest, n.2])).collect();
+    let _ = crate::util::save(&store(), json!({ "at": now(), "folders": kept }).to_string().as_bytes());
     o
 }
 
@@ -258,8 +312,21 @@ mod tests {
     #[test]
     fn folders_come_under_the_one_they_are_in() {
         let n = |p: &str, g: u64| (PathBuf::from(p), Sum { bytes: g << 30, files: 1, newest: 0 }, true);
-        let t = tree(&[n("/h", 100), n("/h/a", 60), n("/h/a/x/y", 50), n("/h/b", 39), n("/h/small", 0)], Path::new("/h"), 9);
+        let t = tree(&[n("/h", 100), n("/h/a", 60), n("/h/a/x/y", 50), n("/h/b", 39), n("/h/small", 0)], Path::new("/h"), 9, &mut |p| p.display().to_string());
         let l: Vec<&str> = t.lines().map(|l| l.split("  (").next().unwrap()).collect();
         assert_eq!(l, ["100G  /h", "  60G  /h/a", "    50G  /h/a/x/y", "  39G  /h/b"]);
+    }
+    #[test]
+    fn the_sums_have_no_name_that_the_person_gave() {
+        let n = |p: &str, g: u64| (PathBuf::from(p), Sum { bytes: g << 30, files: 1, newest: 0 }, true);
+        let nodes = vec![n("/h", 100), n("/h/.cache", 10), n("/h/.cache/thing", 9), n("/h/.local", 9), n("/h/.local/share/Trash", 4), n("/h/Baixados", 20), n("/h/Baixados/divorce", 19), n("/h/Client Smith", 50), n("/h/Client Smith/contract", 40), n("/h/novel", 8), n("/var", 7), n("/usr", 6)];
+        let f = Found { nodes, large: vec![(3 << 30, 0, PathBuf::from("/h/Client Smith/secret.iso"))], made: Vec::new(), whole: true, denied: 0, took: Duration::ZERO };
+        let t = sums(&f, Path::new("/h"), &[(PathBuf::from("/h/Baixados"), "Downloads")]);
+        for w in ["/h", "divorce", "Smith", "contract", "novel", "secret", "thing", "Baixados"] { assert!(!t.contains(w), "{w}: {t}"); }
+        for w in ["100G  the person's own folder", "10G  ", "4.0G    of it, the trash", "20G    of it, Downloads", "5.0G    of it, settings", "58G    of it, 2 other folders that the person made, the largest with 50G", "3.0G    of it, files outside", "7.0G  the system's data", "1 files have 1 GB or more, 3.0G in all"] { assert!(t.contains(w), "{w}: {t}"); }
+        let mut names = Names::default();
+        let t = tree(&f.nodes, Path::new("/h"), 9, &mut |p| names.place(&p.to_string_lossy(), "/h"));
+        for w in ["divorce", "Smith", "contract", "novel"] { assert!(!t.contains(w), "{w}: {t}"); }
+        assert!(names.back(&t).contains("40G  ~/Client Smith/contract"), "{t}");
     }
 }

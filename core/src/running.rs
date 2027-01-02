@@ -1,6 +1,6 @@
 //! What an agent has running under it: the commands that walk through the disk have a time, and nothing of them is left behind.
 //! And what it had already found, for when the time of the whole task is over.
-use crate::{hush::cover, util::read};
+use crate::util::read;
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};
 use std::os::unix::fs::FileTypeExt;
@@ -90,19 +90,8 @@ fn steps(log: &str) -> Vec<(String, String)> {
     }
     did
 }
-/// The newest of what was found, up to `most` letters, with the secrets covered.
-pub fn found(log: &Path, most: usize) -> String {
-    let (mut o, mut left) = (Vec::new(), most);
-    for (did, said) in steps(&read(&log.to_string_lossy())).iter().rev() {
-        let one = format!("$ {}\n{}", crate::assistant::cut(&cover(did), 700), if said.trim().is_empty() { "(nothing came back)".into() } else { crate::assistant::cut(&cover(said), 9000) });
-        let n = one.chars().count();
-        if n > left { break; }
-        left -= n;
-        o.push(one);
-    }
-    o.reverse();
-    o.join("\n\n")
-}
+/// What was found until now, as evidence that may leave this computer. The names that stay in it go to `names`.
+pub fn found(log: &Path, names: &mut crate::evidence::Names) -> String { crate::evidence::of(&steps(&read(&log.to_string_lossy())), names) }
 /// Whether all it did until now was to look. Any doubt counts as a no.
 pub fn only_looked(log: &Path) -> bool {
     const ACTS: [&str; 40] = ["rm", "mv", "cp", "ln", "dd", "tee", "install", "remove", "uninstall", "prune", "chmod", "chown", "truncate", "kill", "pkill", "killall", "sudo", "pkexec", "pacman", "yay", "paru", "omarchy", "gio", "git", "make", "cargo", "npm", "pnpm", "pip", "curl", "wget", "set", "start", "stop", "restart", "enable", "disable", "delete", "exec", "python3"];
@@ -119,7 +108,7 @@ mod tests {
     use std::process::{Command, Stdio};
 
     fn log(tag: &str, text: &str) -> std::path::PathBuf {
-        let p = std::env::temp_dir().join(format!("zeno-correndo-{tag}-{}", std::process::id()));
+        let p = std::env::temp_dir().join(format!("zeno-running-{tag}-{}", std::process::id()));
         std::fs::write(&p, text).unwrap();
         p
     }
@@ -128,19 +117,11 @@ mod tests {
 {"type":"assistant","message":{"content":[{"type":"tool_use","id":"b","name":"Bash","input":{"command":"find / -size +1G"}}]}}"#;
 
     #[test]
-    fn what_was_found_is_kept_with_what_found_it() {
+    fn what_was_found_is_told_without_its_text() {
         let p = log("found", ONE);
-        assert_eq!(found(&p, 9000), "$ du -xh /home | sort -rh\n40G /home/x\n\n$ find / -size +1G\n(nothing came back)");
-        // When it does not all fit, the newest stays.
-        assert_eq!(found(&p, 50), "$ find / -size +1G\n(nothing came back)");
-        let _ = std::fs::write(&p, r#"{"type":"item.completed","item":{"type":"command_execution","command":"df -h","aggregated_output":"90%"}}"#);
-        assert_eq!(found(&p, 9000), "$ df -h\n90%");
-        let _ = std::fs::remove_file(&p);
-    }
-    #[test]
-    fn what_was_found_leaves_without_its_secrets() {
-        let p = log("covered", r#"{"type":"item.completed","item":{"type":"command_execution","command":"curl -u me:pass https://x.y; cat .env","aggregated_output":"API_KEY=abc123\nPORT=80"}}"#);
-        assert_eq!(found(&p, 9000), "$ curl -u [hidden] https://x.y; cat .env\nAPI_KEY=[hidden]\nPORT=80");
+        assert_eq!(found(&p, &mut Default::default()), "{\"looked at\":\"size\",\"lines\":1,\"lines not told\":0,\"size without a letter\":\"KiB\",\"found\":{\"du\":[{\"size\":\"40G\",\"place\":\"/home/name_1\"}]}}\n{\"looked at\":\"size\",\"lines\":0,\"lines not told\":0}");
+        let _ = std::fs::write(&p, r#"{"type":"item.completed","item":{"type":"command_execution","command":"curl -u me:pass https://x.y; cat .env","aggregated_output":"API_KEY=abc123\nPORT=80"}}"#);
+        assert_eq!(found(&p, &mut Default::default()), "{\"looked at\":\"files\",\"lines\":2,\"lines not told\":2}");
         let _ = std::fs::remove_file(&p);
     }
     #[test]

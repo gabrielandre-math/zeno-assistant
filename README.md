@@ -144,7 +144,7 @@ omarchy plugin remove io.github.gabrielandre-math.zeno-assistant
 
 There is no telemetry. The conversation, the notes and the record of the computer stay in `~/.local/state/zeno`.
 
-- The account that does a job receives what you asked and the facts about it: names of programs, windows and files, parts of the system log and, for a crash, its stack. It goes to the company behind that account.
+- The account that does a job receives what you asked and the facts about it: names of programs, windows and files, parts of the system log and, for a crash, its stack. It goes to the company behind that account. About the disk, it receives the folder you named, or only sums: a job that runs by itself never gets the name of a folder, and when you ask about the whole computer a word like `name_1` goes in the place of each name, which is put back on your screen. When a question runs out of time, what was found until then goes as numbers, without the text of files, logs or pages.
 - While it works, an agent can read files of yours to find the cause. It is told to leave passwords, keys, browser profiles and messages alone.
 - The services you connect are read through the account you connected them to.
 - Codes and passwords in notifications are masked before the assistant sees them.
