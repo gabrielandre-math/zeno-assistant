@@ -33,7 +33,7 @@ fn glyph(duty: &str) -> &'static str {
 /// 1.4 GB, 320 MB, with the comma where the language uses one.
 fn size(w: &Words, b: f64) -> String {
     let s = if b >= GB { format!("{:.1} GB", b / GB) } else { format!("{:.0} MB", b / 1048576.0) };
-    if w.get("g.code") == "pt_BR" { s.replace('.', ",") } else { s }
+    w.number(s)
 }
 fn fill(s: &str, with: &[&str]) -> String {
     with.iter().enumerate().fold(s.to_string(), |s, (i, v)| s.replace(&format!("%{}", i + 1), v))
@@ -259,8 +259,7 @@ impl Watch {
                     let mut acts = vec![button(w.get("n.limit"), &["sentinel", "limit", unit])];
                     if a.window && !a.host { acts.push(button(w.get("n.close"), &["sentinel", "close", unit])); }
                     let title = w.with("n.cpu", &a.name);
-                    let cores = format!("{hot:.1}");
-                    let cores = if w.get("g.code") == "pt_BR" { cores.replace('.', ",") } else { cores };
+                    let cores = w.number(format!("{hot:.1}"));
                     event("cpu", &a.name, &title, &fill(w.get("n.cpuBody"), &[&cores, &(long.as_secs() / 60).to_string()]), json!({ "unit": unit, "name": a.name }), acts);
                 }
             }

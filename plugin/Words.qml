@@ -8,7 +8,7 @@ QtObject {
   id: words
   property var directory: ""
   readonly property string language: Look.prefs.lang || Commons.I18n.language
-  readonly property string formats: Look.prefs.lang ? ({ "pt-BR": "pt-BR", "en": "en-US" })[Look.prefs.lang] || Look.prefs.lang : Commons.I18n.formatLocale
+  readonly property string formats: Look.prefs.lang ? (Commons.I18n.parseCatalog(Commons.I18n.registryFile.text)[Look.prefs.lang] || ({})).formatLocale || Look.prefs.lang : Commons.I18n.formatLocale
   readonly property string at: String(directory).replace(/^file:\/\//, "").replace(/\/+$/, "")
   property Commons.WatchedFile base: Commons.WatchedFile { path: words.at ? words.at + "/en.json" : "" }
   property Commons.WatchedFile own: Commons.WatchedFile { path: words.at && words.language !== "en" ? words.at + "/" + words.language + ".json" : "" }

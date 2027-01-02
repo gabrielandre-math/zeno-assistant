@@ -41,10 +41,14 @@ fn digits(s: &str) -> bool {
     !s.is_empty() && s.bytes().all(|c| c.is_ascii_digit())
 }
 
-pub struct Words(Map<String, Value>);
+pub struct Words { all: Map<String, Value>, speaks: String, comma: bool, names: Vec<String> }
 impl Words {
+    /// The name of the language in English, which is how the agents are told about it.
+    pub fn speaks(&self) -> &str { &self.speaks }
+    /// A number with the comma where the language uses one.
+    pub fn number(&self, n: String) -> String { if self.comma { n.replace('.', ",") } else { n } }
     pub fn get(&self, k: &str) -> &str {
-        self.0.get(k).and_then(Value::as_str).unwrap_or("")
+        self.all.get(k).and_then(Value::as_str).unwrap_or("")
     }
     pub fn with(&self, k: &str, title: &str) -> String {
         self.get(k).replace("%1", title)
@@ -53,12 +57,31 @@ impl Words {
 
 pub fn words() -> Words {
     let prefs: Value = serde_json::from_str(&read(&format!("{}/.config/omarchy/zeno/settings.json", home()))).unwrap_or(Value::Null);
-    let lang = prefs["lang"].as_str().filter(|s| !s.is_empty()).map(String::from).or_else(|| std::env::var("LANG").ok()).unwrap_or_default();
-    let name = if lang.to_lowercase().starts_with("pt") { "pt-BR" } else { "en" };
+    let system = || Some(read(&format!("{}/.config/omarchy/language", home())).trim().to_string()).filter(|s| !s.is_empty()).or_else(|| std::env::var("LANG").ok());
+    let lang = prefs["lang"].as_str().filter(|s| !s.is_empty()).map(String::from).or_else(system).unwrap_or_default();
     // The words live beside the program; the variable is for tests.
     let here = std::env::var_os("ZENO_APPS").map(PathBuf::from).or_else(|| Some(crate::util::me()?.parent()?.to_path_buf())).unwrap_or_default();
-    let v: Value = std::fs::read(here.join(format!("i18n/{name}.json"))).ok().and_then(|b| serde_json::from_slice(&b).ok()).unwrap_or(Value::Null);
-    Words(v.as_object().cloned().unwrap_or_default())
+    let file = |p: PathBuf| std::fs::read(p).ok().and_then(|b| serde_json::from_slice::<Value>(&b).ok()).and_then(|v| v.as_object().cloned()).unwrap_or_default();
+    let code = tongue(&lang, &|c| here.join(format!("i18n/{c}.json")).is_file());
+    // What a language lacks comes from English.
+    let mut all = file(here.join("i18n/en.json"));
+    if code != "en" { all.extend(file(here.join(format!("i18n/{code}.json")))); }
+    let known = file(PathBuf::from(std::env::var("OMARCHY_PATH").unwrap_or_else(|_| "/usr/share/omarchy".into())).join("default/i18n/locales.json"));
+    Words { all, speaks: known.get(&code).and_then(|l| l["englishName"].as_str()).unwrap_or("English").to_string(), comma: known.get(&code).is_some_and(|l| l["decimal"] == ","), names: names(known.get(&code).and_then(|l| l["locale"].as_str()).unwrap_or(""), &code) }
+}
+/// How the entries of the programs call a language: "pt_BR" and then "pt".
+fn names(locale: &str, code: &str) -> Vec<String> {
+    let full = locale.split(['.', '@']).next().unwrap_or("");
+    let mut all: Vec<String> = [full, full.split('_').next().unwrap_or(""), code].into_iter().filter(|c| !c.is_empty()).map(String::from).collect();
+    all.dedup();
+    all
+}
+/// The file of texts for a language, said as Omarchy says it ("pt-BR") or as the system does ("pt_BR.UTF-8").
+fn tongue(lang: &str, has: &dyn Fn(&str) -> bool) -> String {
+    let full = lang.split(['.', '@']).next().unwrap_or("").replace('_', "-");
+    let first = full.split('-').next().unwrap_or("").to_lowercase();
+    let near = match first.as_str() { "nb" | "nn" => "no", "tl" => "fil", "es" => "es-MX", "zh" => if ["HK", "MO", "TW", "Hant"].iter().any(|p| full.contains(p)) { "zh-TW" } else { "zh-CN" }, "pt" => "pt-BR", f => f };
+    [full.as_str(), first.as_str(), near].into_iter().find(|c| !c.is_empty() && c.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-') && has(c)).unwrap_or("en").to_string()
 }
 
 /// The library of a stack line such as "#3  0x00007f3e abort (libc.so.6 + 0x2f0)".
@@ -279,22 +302,21 @@ pub(crate) fn app_of(unit: &str) -> (Option<String>, Option<PathBuf>) {
 }
 
 pub(crate) fn name_of(w: &Words, path: &Path, fallback: &str) -> String {
-    let lang = Some(w.get("g.code")).filter(|s| !s.is_empty()).unwrap_or("en");
-    let own = format!("Name[{lang}]=");
     let (mut name, mut inside) = (String::new(), false);
+    let mut own = vec![String::new(); w.names.len()];
     for l in read(&path.to_string_lossy()).lines().map(str::trim) {
         if l.starts_with('[') {
             inside = l == "[Desktop Entry]";
         } else if inside {
-            if let Some(n) = l.strip_prefix(&own) {
-                return n.to_string();
+            if let Some((n, i)) = l.strip_prefix("Name[").and_then(|r| r.split_once("]=")).and_then(|(c, n)| Some((n, w.names.iter().position(|m| m == c)?))) {
+                own[i] = n.to_string();
             }
             if let Some(n) = l.strip_prefix("Name=") && name.is_empty() {
                 name = n.to_string();
             }
         }
     }
-    if name.is_empty() { fallback.to_string() } else { name }
+    own.into_iter().find(|n| !n.is_empty()).unwrap_or(if name.is_empty() { fallback.to_string() } else { name })
 }
 
 fn alive(unit: &str) -> bool {
@@ -544,6 +566,15 @@ pub fn run(args: &[String]) -> i32 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn each_language_finds_its_texts() {
+        let has = |c: &str| ["en", "pt-BR", "pt", "de", "no", "fil", "es-MX", "zh-CN", "zh-TW"].contains(&c);
+        for (said, file) in [("pt_BR.UTF-8", "pt-BR"), ("pt-BR", "pt-BR"), ("pt_PT.UTF-8", "pt"), ("de_AT.UTF-8", "de"), ("nb_NO.UTF-8", "no"), ("tl_PH", "fil"), ("es_ES.UTF-8", "es-MX"), ("zh_HK.UTF-8", "zh-TW"), ("zh_SG", "zh-CN"), ("C.UTF-8", "en"), ("", "en"), ("../x", "en"), ("fr_FR.UTF-8", "en")] { assert_eq!(tongue(said, &has), file, "{said}"); }
+        assert_eq!(names("nb_NO.UTF-8", "no"), ["nb_NO", "nb", "no"]);
+        assert_eq!(names("de_DE.UTF-8", "de"), ["de_DE", "de"]);
+        assert_eq!(names("", "en"), ["en"]);
+    }
 
     /// Prints the crashes the journal already has, to be compared with journalctl.
     #[test]
