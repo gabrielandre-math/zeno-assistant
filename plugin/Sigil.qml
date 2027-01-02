@@ -11,6 +11,9 @@ ShaderEffect {
   property bool calling: false
   // Whether it draws itself when it arrives.
   property bool draws: true
+  // What it wears on top, as the dot of something that waits.
+  property Component wears: null
+  Loader { width: sigil.size; height: width; y: (sigil.height - height) / 2; sourceComponent: sigil.wears }
   readonly property bool still: Commons.Style.reduceMotion || Look.prefs.calm === true
   readonly property color tone: Look.accent
   function near(by) { return Qt.hsva((Math.max(0, tone.hsvHue) + by + 1) % 1, Math.min(1, tone.hsvSaturation * 1.1), Look.pale ? Math.min(0.8, tone.hsvValue) : Math.max(0.92, tone.hsvValue), 1) }
