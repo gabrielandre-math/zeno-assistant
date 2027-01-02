@@ -95,16 +95,17 @@ You decide, in the settings:
 - **Accounts.** Pick the ones that work for it, at most one of each company. The others are never touched.
 - **Models.** The smallest one that does each request, or a more capable one.
 - **Reach on this computer.** With "Propose only" it looks, explains and changes only the look of the desktop. With "Do it" it carries out what you type, with your own reach as a user. What starts by itself never has this reach.
-- **The password of the computer.** An agent never gets to run a command of its own as the administrator. It can only ask for one of the operations below, and the last of them it cannot even ask for while it works: it waits for your press. The name of each service and package is checked on this computer when it is proposed and again when it runs, there is no shell, and the system shows the exact line before it asks for your password. Any other command is only shown, with a button that copies it, for you to run in a terminal if you agree.
+- **The password of the computer.** An agent never gets to run a command of its own as the administrator. It can only ask for one of the operations below. The name of each service and package is checked on this computer when it is proposed and again when it runs, there is no shell, and the system shows the exact line before it asks for your password. Any other command is only shown, with a button that copies it, for you to run in a terminal if you agree.
 
 | Operation | When |
 |---|---|
 | `systemctl restart`, `start`, `reset-failed` of a service that is already meant to run, and `daemon-reload` | Proposed by an agent, after you press Apply |
 | `pacman -S` of packages that your repositories have, by name | The same |
 | `paccache -rk1` to `-rk3`, `journalctl --vacuum-size` from 100 MB and `--vacuum-time` from 7 days | The same |
-| `systemctl stop`, `enable`, `disable` of a service, and `pacman -Rs` of packages that you installed | Only under the answer to what you typed yourself, with "Do it" on, and only when you press Apply. Refused when it comes from the work of an agent |
 
-Left out of all of them: the services that hold the session and the password, and the packages that the system needs to start. Remote access and the firewall can only be restarted, and only when they are already meant to run. The network cannot be stopped or turned off.
+Nothing goes further than this list, whoever asks. To stop, enable or disable a service, or to remove a package, the answer shows the exact command and a button that copies it, and you run it yourself in a terminal.
+
+Left out of all of them: the services that hold the session and the password. Remote access and the firewall can only be restarted, and only when they are already meant to run.
 - **Sending, creating and deleting in your services** always waits. You see exactly what goes out, you can edit it, and nothing is sent before you approve.
 
 ![The accounts, the reach and the subjects it takes care of](docs/images/settings.webp)
