@@ -1,6 +1,6 @@
 //! What an agent has running under it: the commands that walk through the disk have a time, and nothing of them is left behind.
 //! And what it had already found, for when the time of the whole task is over.
-use crate::util::read;
+use crate::{hush::cover, util::read};
 use serde_json::Value;
 use std::collections::{HashMap, HashSet};
 use std::os::unix::fs::FileTypeExt;
@@ -90,11 +90,11 @@ fn steps(log: &str) -> Vec<(String, String)> {
     }
     did
 }
-/// The newest of what was found, up to `most` letters.
+/// The newest of what was found, up to `most` letters, with the secrets covered.
 pub fn found(log: &Path, most: usize) -> String {
     let (mut o, mut left) = (Vec::new(), most);
     for (did, said) in steps(&read(&log.to_string_lossy())).iter().rev() {
-        let one = format!("$ {}\n{}", crate::assistant::cut(did, 700), if said.trim().is_empty() { "(nothing came back)".into() } else { crate::assistant::cut(said, 9000) });
+        let one = format!("$ {}\n{}", crate::assistant::cut(&cover(did), 700), if said.trim().is_empty() { "(nothing came back)".into() } else { crate::assistant::cut(&cover(said), 9000) });
         let n = one.chars().count();
         if n > left { break; }
         left -= n;
@@ -135,6 +135,12 @@ mod tests {
         assert_eq!(found(&p, 50), "$ find / -size +1G\n(nothing came back)");
         let _ = std::fs::write(&p, r#"{"type":"item.completed","item":{"type":"command_execution","command":"df -h","aggregated_output":"90%"}}"#);
         assert_eq!(found(&p, 9000), "$ df -h\n90%");
+        let _ = std::fs::remove_file(&p);
+    }
+    #[test]
+    fn what_was_found_leaves_without_its_secrets() {
+        let p = log("covered", r#"{"type":"item.completed","item":{"type":"command_execution","command":"curl -u me:pass https://x.y; cat .env","aggregated_output":"API_KEY=abc123\nPORT=80"}}"#);
+        assert_eq!(found(&p, 9000), "$ curl -u [hidden] https://x.y; cat .env\nAPI_KEY=[hidden]\nPORT=80");
         let _ = std::fs::remove_file(&p);
     }
     #[test]

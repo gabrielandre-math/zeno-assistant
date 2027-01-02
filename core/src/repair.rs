@@ -3,6 +3,7 @@
 use crate::team::{self, Member};
 use crate::guard::{self, words};
 use crate::root;
+use crate::hush::cover;
 use crate::util::{capture, home, hypr, out, read, save, which};
 use serde_json::{Value, json};
 use std::collections::BTreeSet;
@@ -335,6 +336,16 @@ fn step_of(line: &str) -> Option<&'static str> {
     }))
 }
 
+/// A text to be read by a program: a file only this person can open, already gone from the folder when the program reads it.
+fn said(dir: &Path, text: &str) -> Option<std::fs::File> {
+    use std::{io::Write, os::unix::fs::OpenOptionsExt};
+    let p = dir.join("dito");
+    let _ = std::fs::remove_file(&p);
+    std::fs::OpenOptions::new().write(true).create_new(true).mode(0o600).open(&p).ok()?.write_all(text.as_bytes()).ok()?;
+    let f = std::fs::File::open(&p).ok();
+    let _ = std::fs::remove_file(&p);
+    f
+}
 /// Runs the agent and gives back its answer and the files its own log says it changed.
 pub(crate) fn work(who: &Member, dir: &Path, desk: &Path, all: &[PathBuf], ask: &str, way: &Way) -> Option<(Value, BTreeSet<PathBuf>)> {
     let shape = dir.join("shape.json");
@@ -373,9 +384,10 @@ pub(crate) fn work(who: &Member, dir: &Path, desk: &Path, all: &[PathBuf], ask: 
         c.arg("--add-dir").arg(r);
     }
     c.args(way.extra);
-    c.arg("--").arg(ask);
+    // What is asked goes in by the door of the program and not among its arguments, which anyone on this computer can read.
+    c.stdin(said(dir, ask)?);
     // Straight to a file, so that what was done is known even when the work is cut short.
-    c.stdin(std::process::Stdio::null()).stdout(std::fs::File::create(&log).ok()?).stderr(std::fs::File::create(dir.join("log.err")).ok()?);
+    c.stdout(std::fs::File::create(&log).ok()?).stderr(std::fs::File::create(dir.join("log.err")).ok()?);
     let mut child = c.spawn().ok()?;
     let began = std::time::Instant::now();
     let (end, mut heard) = (began + way.limit, began);
@@ -598,7 +610,7 @@ fn repair(job: &Value) {
     if std::fs::create_dir_all(&desk).is_err() { return give_up("folder"); }
     let _ = capture(Command::new("chmod").arg("700").arg(base()), Duration::from_secs(5));
     guard::note(&pid, json!({ "id": name, "state": "working", "agent": id, "name": by, "at": at }));
-    let _ = std::fs::write(desk.join("dossier.txt"), dossier(job, &dir));
+    let _ = std::fs::write(desk.join("dossier.txt"), cover(&dossier(job, &dir)));
     let all = roots(job);
     let _mine = hold();
     if !copy(&dir, &all) { return give_up("copy"); }
@@ -697,6 +709,22 @@ pub fn run(args: &[String]) -> i32 {
 mod at_work {
     use super::*;
 
+    #[test]
+    fn what_is_asked_is_not_among_the_arguments() {
+        use std::os::unix::fs::PermissionsExt;
+        let dir = std::env::temp_dir().join(format!("zeno-dito-{}", std::process::id()));
+        std::fs::create_dir_all(&dir).unwrap();
+        let tool = dir.join("agent");
+        // Stands for an agent: it tells what came in and with what arguments it was called.
+        std::fs::write(&tool, "#!/bin/sh\nread -r l\nprintf '{\"type\":\"result\",\"structured_output\":{\"heard\":\"%s\",\"args\":\"%s\"}}\\n' \"$l\" \"$*\"\n").unwrap();
+        std::fs::set_permissions(&tool, std::fs::Permissions::from_mode(0o700)).unwrap();
+        let who = Member { provider: tool.to_string_lossy().into(), size: "light".into(), ..Default::default() };
+        let way = Way { shape: "{}", mode: "read", picture: None, limit: Duration::from_secs(20), step: &|_| {}, extra: &["--one".into()], soon: None };
+        let (v, _) = work(&who, &dir, &dir, &[], "where is the boat", &way).unwrap();
+        assert_eq!((v["heard"].as_str(), v["args"].as_str()), (Some("where is the boat"), Some("--one")));
+        assert!(!dir.join("dito").exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
     #[test]
     fn a_command_says_what_it_is_for() {
         for (c, k) in [("cd /home/x; mkdir -p /tmp/d; du -xh --max-depth=3 /home/x | sort -rh", "size"), ("/usr/bin/bash -lc 'journalctl -b -p err'", "logs"), ("cat facts.txt; echo; df -h", "files"), ("systemctl --user list-units", "look"), ("", "look")] {

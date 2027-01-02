@@ -4,6 +4,7 @@ mod connector;
 mod figure;
 mod guard;
 mod history;
+mod hush;
 mod load;
 mod machine;
 mod measure;
