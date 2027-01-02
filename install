@@ -37,6 +37,8 @@ version=$(version_of hyprland)
 lua=$config/hypr/hyprland.lua
 [[ -f $lua ]] || die "$(short "$lua") is missing. Omarchy 4 is set up with Lua files, and this adds one line to that one."
 [[ -d $HOME/.local/share/skerry ]] && die "Skerry is installed here, and already has this assistant. Nothing was changed."
+check_places
+[[ ! -L $plugins/$id || $here == "$(readlink -f "$plugins/$id")" ]] || die "$(short "$plugins/$id") is a link to $(readlink "$plugins/$id"). Nothing was changed."
 again=; [[ -f $kept/version ]] && again=y
 
 head_ "$title$([[ -n $again ]] && echo ", again")"
@@ -68,6 +70,7 @@ say "A mark in the bar, a card on the wallpaper once the assistant is on, and SU
 say "Files of yours that get lines of ours, with a copy kept first:"
 say "  $(short "$lua")  one line"
 say "  $(short "$config/omarchy/shell.json")  the mark in the bar, put there by omarchy bar put"
+tell_links "$lua" "$config/omarchy/shell.json"
 [[ $watch != n ]] && say "The crash watcher of Omarchy, a service of your user, runs our program instead. It opens again what crashed and looks after the computer."
 say "The rest goes to folders of its own: $(short "$own"), $(short "$share"), $(short "$state") and $(short "$plugins/$id")"
 say "Rust downloads the libraries listed in core/Cargo.lock from crates.io."
@@ -88,7 +91,8 @@ target=$plugins/$id
 if [[ $here == "$(readlink -f "$target")" ]]; then
   touch "$kept/cloned" # it came with `omarchy plugin add`, which also updates it
 else
-  mkdir -p "$cache/plugin" && mirror "$here/plugin" "$cache/plugin/plugin" && cp "$here/manifest.json" "$here/LICENSE" "$cache/plugin/"
+  mirror "$here/plugin" "$cache/plugin/plugin"
+  for f in manifest.json LICENSE; do put "$cache/plugin/$f" <"$here/$f"; done
   mirror "$cache/plugin" "$target"
 fi
 folder "$share"; folder "$bin"; folder "$own"
@@ -107,10 +111,9 @@ fi
 if [[ $watch == y ]]; then place "$here/setup/crash-watch.conf" "$unit"; elif [[ -f $unit ]]; then : | write "$unit"; fi
 
 # ---- 6. turn it on
-keep "$lua"
 { without "$lua"; echo "pcall(dofile, os.getenv(\"HOME\") .. \"/.config/omarchy/$name/start.lua\") -- $name"; } | write "$lua"
-echo "$watch" >"$kept/watch"
-echo "0.1.3" >"$kept/version"
+echo "$watch" | put "$kept/watch"
+echo "0.1.4" | put "$kept/version"
 keep "$config/omarchy/shell.json"
 if running; then
   systemctl --user daemon-reload 2>/dev/null
