@@ -26,7 +26,7 @@ fn file(name: &str) -> PathBuf {
 fn keep(name: &str, v: &Value) {
     let _ = std::fs::create_dir_all(base());
     let _ = capture(Command::new("chmod").arg("700").arg(base()), Duration::from_secs(5));
-    let _ = save(&file(name), v.to_string().as_bytes(), ".new");
+    let _ = save(&file(name), v.to_string().as_bytes());
 }
 fn conf() -> Value {
     prefs()["assistant"].clone()
@@ -228,7 +228,7 @@ fn look_at(m: &Member) -> Option<Vec<Value>> {
         // It tells before the first word to the model, and is stopped there.
         let _ = std::fs::create_dir_all(base());
         let own = file("servers.json");
-        let _ = save(&own, json!({ "mcpServers": added(m) }).to_string().as_bytes(), ".new");
+        let _ = save(&own, json!({ "mcpServers": added(m) }).to_string().as_bytes());
         let mut c = Command::new(&m.provider);
         m.dress(&mut c);
         wait(&mut c, &how);
@@ -341,7 +341,7 @@ fn reach(m: &Member, uses: &[Value]) -> Vec<String> {
         let own = file(&format!("servers-{}.json", m.provider));
         let mut mine = added(m);
         mine.retain(|k, _| uses.iter().any(|l| l["server"] == k.as_str()));
-        let _ = save(&own, json!({ "mcpServers": mine }).to_string().as_bytes(), ".new");
+        let _ = save(&own, json!({ "mcpServers": mine }).to_string().as_bytes());
         o.extend(["--mcp-config".into(), own.to_string_lossy().into_owned(), "--allowedTools".into(), format!("ToolSearch,{}", uses.iter().flat_map(|l| list(&l["reads"])).collect::<Vec<_>>().join(","))]);
     }
     o
@@ -417,7 +417,7 @@ fn learn(new: &[String]) {
     for n in new.iter().map(|n| cut(&n.replace('\n', " "), 220)).filter(|n| !n.is_empty()) { if !all.contains(&n) { all.push(n); } }
     let from = all.len().saturating_sub(60);
     let _ = std::fs::create_dir_all(base());
-    let _ = save(&file("notes.md"), (all[from..].join("\n") + "\n").as_bytes(), ".new");
+    let _ = save(&file("notes.md"), (all[from..].join("\n") + "\n").as_bytes());
 }
 
 /// How the computer is, in a page.
@@ -737,7 +737,7 @@ pub fn perform(act: &Value, dir: &Path) -> Result<String, String> {
     }
     let own = dir.join("approved.json");
     std::fs::create_dir_all(dir).map_err(|e| e.to_string())?;
-    save(&own, json!({ "tool": tool, "args": act["args"] }).to_string().as_bytes(), ".new").map_err(|e| e.to_string())?;
+    save(&own, json!({ "tool": tool, "args": act["args"] }).to_string().as_bytes()).map_err(|e| e.to_string())?;
     let me = me().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default();
     let guard = json!({ "hooks": { "PreToolUse": [{ "matcher": "mcp__.*", "hooks": [{ "type": "command", "command": format!("'{me}' team check '{}'", own.display()) }] }] } });
     let link = links().into_iter().filter(|l| l["key"] == act["key"] && l["id"] == act["link"]).collect::<Vec<_>>();
@@ -909,7 +909,7 @@ pub fn run(args: &[&str]) -> i32 {
             let mut all: Vec<String> = notes().lines().map(String::from).collect();
             if let Some(i) = n.parse::<usize>().ok().filter(|i| *i < all.len()) { all.remove(i); }
             let text = if all.is_empty() { String::new() } else { all.join("\n") + "\n" };
-            i32::from(save(&file("notes.md"), text.as_bytes(), ".new").is_err())
+            i32::from(save(&file("notes.md"), text.as_bytes()).is_err())
         }
         // A local connector now, without waiting for its minute.
         ["beat", id] => connector::all().iter().find(|l| l["id"] == *id).map_or(3, |l| i32::from(!connector::beat(l))),

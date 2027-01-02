@@ -62,7 +62,7 @@ pub fn say(w: &Words, duty: &str, job: &Value) {
         let kept = file(&format!("notice-{}", crate::util::md5(format!("{duty} {key}").as_bytes())));
         let mut plain = job.clone();
         if let Some(o) = plain.as_object_mut() { for k in ["plain", "id", "auto", "tries", "began"] { o.remove(k); } }
-        if save(&kept, plain.to_string().as_bytes(), ".new").is_ok() {
+        if save(&kept, plain.to_string().as_bytes()).is_ok() {
             acts.push(button(w.get("n.explain"), &["team", "ask", "--kind", duty, "--facts", &kept.to_string_lossy()]));
         }
     }
@@ -386,7 +386,7 @@ pub fn fresh_mistakes(desk: &Path) -> Vec<String> {
     let Some(bad) = repair::mistakes(desk, &[]) else { return Vec::new() };
     let old = load(&file("known"));
     let known: BTreeSet<String> = old.as_array().into_iter().flatten().filter_map(Value::as_str).map(String::from).collect();
-    let _ = save(&file("known"), json!(bad).to_string().as_bytes(), ".new");
+    let _ = save(&file("known"), json!(bad).to_string().as_bytes());
     if old.is_null() { Vec::new() } else { bad.difference(&known).cloned().collect() }
 }
 

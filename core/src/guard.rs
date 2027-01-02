@@ -514,7 +514,7 @@ pub fn run(args: &[String]) -> i32 {
     let last = read(&seen.to_string_lossy()).trim().parse::<f64>().unwrap_or(started);
     let from = (last + 0.001).clamp(started - 21600.0, started);
     let _ = std::fs::create_dir_all(seen.parent().unwrap_or(Path::new("/")));
-    let _ = crate::util::save(&seen, started.to_string().as_bytes(), ".new");
+    let _ = crate::util::save(&seen, started.to_string().as_bytes());
     crate::repair::resume();
     crate::team::resume();
     std::thread::spawn(crate::sentinel::watch);
@@ -531,7 +531,7 @@ pub fn run(args: &[String]) -> i32 {
                     if e.get("MESSAGE_ID").is_none_or(|m| m != CORE) { continue; }
                     e.insert("LATE".into(), String::new());
                 } else {
-                    let _ = crate::util::save(&seen, at.to_string().as_bytes(), ".new");
+                    let _ = crate::util::save(&seen, at.to_string().as_bytes());
                 }
                 drop(take(e));
             }

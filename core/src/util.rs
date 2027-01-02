@@ -1,7 +1,7 @@
 use std::ffi::CString;
 use std::io::Write;
 use std::os::unix::ffi::OsStrExt;
-use std::path::{Path, PathBuf};
+use std::path::Path;
 use std::process::{Command, Stdio};
 use std::time::{Duration, Instant};
 
@@ -62,32 +62,52 @@ pub fn capture(cmd: &mut Command, limit: Duration) -> Option<(bool, Vec<u8>, Vec
     out_of(cmd.stdin(Stdio::null()), limit)
 }
 
-/// The same, with whatever the program was given to read.
+/// The most that is kept of each thing a program says. The rest is read and thrown away, so that it does not stop halfway.
+const MOST: usize = 16 << 20;
+
+/// The same, with whatever the program was given to read. It comes back by `limit` whatever happens: what the program left running and still
+/// holds its output is not waited for.
 pub fn out_of(cmd: &mut Command, limit: Duration) -> Option<(bool, Vec<u8>, Vec<u8>)> {
-    use std::io::Read;
+    use std::os::fd::{AsRawFd, FromRawFd, OwnedFd};
     let mut child = cmd.stdout(Stdio::piped()).stderr(Stdio::piped()).spawn().ok()?;
-    let mut out = child.stdout.take()?;
-    let mut err = child.stderr.take()?;
-    let a = std::thread::spawn(move || { let mut b = Vec::new(); let _ = out.read_to_end(&mut b); b });
-    let c = std::thread::spawn(move || { let mut b = Vec::new(); let _ = err.read_to_end(&mut b); b });
-    let end = Instant::now() + limit;
-    let fd = unsafe { libc::syscall(libc::SYS_pidfd_open, child.id() as libc::pid_t, 0) } as i32;
-    if fd >= 0 {
-        let mut p = libc::pollfd { fd, events: libc::POLLIN, revents: 0 };
-        let left = limit.as_millis().min(i32::MAX as u128) as i32;
-        unsafe { libc::poll(&mut p, 1, left); libc::close(fd); }
-    }
+    let (out, err) = (child.stdout.take()?, child.stderr.take()?);
+    let pid = unsafe { libc::syscall(libc::SYS_pidfd_open, child.id() as libc::pid_t, 0) } as i32;
+    let pid = (pid >= 0).then(|| unsafe { OwnedFd::from_raw_fd(pid) });
+    let mut from = [out.as_raw_fd(), err.as_raw_fd()];
+    for fd in from { unsafe { libc::fcntl(fd, libc::F_SETFL, libc::fcntl(fd, libc::F_GETFL) | libc::O_NONBLOCK); } }
+    let (mut said, mut piece) = ([Vec::new(), Vec::new()], vec![0u8; 64 << 10]);
+    let (mut end, mut left) = (Instant::now() + limit, None);
     loop {
-        match child.try_wait() {
-            Ok(Some(s)) => return Some((s.success(), a.join().ok()?, c.join().ok()?)),
-            Ok(None) if Instant::now() < end => std::thread::sleep(Duration::from_millis(5)),
-            _ => {
-                let _ = child.kill();
-                let _ = child.wait();
-                return None;
+        if left.is_none() && let Ok(Some(s)) = child.try_wait() {
+            left = Some(s.success());
+            end = end.min(Instant::now() + Duration::from_millis(500));
+        }
+        let now = Instant::now();
+        if left.is_some() && from == [-1, -1] || now >= end { break; }
+        // Without the descriptor of the program, which old kernels do not have, its end is looked for now and then.
+        let wait = (end - now).as_millis().min(if pid.is_some() || left.is_some() { 60_000 } else { 50 }) as i32 + 1;
+        let gone = if left.is_some() { -1 } else { pid.as_ref().map_or(-1, |p| p.as_raw_fd()) };
+        let mut p = [from[0], from[1], gone].map(|fd| libc::pollfd { fd, events: libc::POLLIN, revents: 0 });
+        unsafe { libc::poll(p.as_mut_ptr(), 3, wait) };
+        for i in 0..2 {
+            if p[i].revents == 0 { continue; }
+            let n = unsafe { libc::read(from[i], piece.as_mut_ptr().cast(), piece.len()) };
+            if n > 0 {
+                let room = MOST.saturating_sub(said[i].len()).min(n as usize);
+                said[i].extend_from_slice(&piece[..room]);
+            } else if n == 0 || ![libc::EAGAIN, libc::EINTR].contains(&std::io::Error::last_os_error().raw_os_error().unwrap_or(0)) {
+                from[i] = -1;
             }
         }
     }
+    if left.is_none() {
+        // One that became the administrator's cannot be stopped from here, and is not waited for either.
+        let end = Instant::now() + Duration::from_secs(1);
+        if child.kill().is_ok() { while Instant::now() < end && matches!(child.try_wait(), Ok(None)) { std::thread::sleep(Duration::from_millis(5)); } }
+        return None;
+    }
+    let [out, err] = said;
+    Some((left?, out, err))
 }
 
 /// What a command printed, trimmed; nothing when it is missing or takes too long.
@@ -98,15 +118,25 @@ pub fn out(cmd: &[&str]) -> String {
     }
 }
 
-/// Writes beside and renames, so nobody ever reads half a file. A link stays a link: what changes is the file it leads to.
-pub fn save(path: &Path, text: &[u8], ending: &str) -> std::io::Result<()> {
+/// Writes beside and renames, so nobody ever reads half a file. The one beside has a random name and is always a new one. A link stays a
+/// link: what changes is the file it leads to, and only when that is a file of this person.
+pub fn save(path: &Path, text: &[u8]) -> std::io::Result<()> {
+    use std::os::unix::fs::{MetadataExt, OpenOptionsExt, PermissionsExt};
     let path = &path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
-    let path = &path.canonicalize().unwrap_or_else(|_| path.to_path_buf());
-    let mut side = path.as_os_str().to_owned();
-    side.push(ending);
-    let side = PathBuf::from(side);
-    std::fs::write(&side, text)?;
-    std::fs::rename(side, path)
+    let was = path.metadata().ok();
+    if was.as_ref().is_some_and(|m| !m.is_file() || m.uid() != unsafe { libc::geteuid() }) { return Err(std::io::ErrorKind::PermissionDenied.into()); }
+    let mut some = [0u8; 8];
+    if unsafe { libc::getrandom(some.as_mut_ptr().cast(), some.len(), 0) } != some.len() as isize { return Err(std::io::Error::last_os_error()); }
+    let side = path.with_file_name(format!(".{}.{:016x}", path.file_name().unwrap_or_default().to_string_lossy(), u64::from_ne_bytes(some)));
+    let mode = was.map_or(0o666, |m| m.mode() & 0o777);
+    let done = (|| {
+        let mut f = std::fs::OpenOptions::new().write(true).create_new(true).mode(mode).open(&side)?;
+        f.write_all(text)?;
+        if mode != 0o666 { f.set_permissions(std::fs::Permissions::from_mode(mode))?; }
+        std::fs::rename(&side, path)
+    })();
+    if done.is_err() { let _ = std::fs::remove_file(&side); }
+    done
 }
 
 pub fn which(name: &str) -> bool {
@@ -155,4 +185,50 @@ pub fn md5(data: &[u8]) -> String {
         }
     }
     st.iter().flat_map(|v| v.to_le_bytes()).map(|b| format!("{b:02x}")).collect()
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    fn sh(t: &str, ms: u64) -> (Option<(bool, Vec<u8>, Vec<u8>)>, Duration) { let at = Instant::now(); (capture(Command::new("sh").args(["-c", t]), Duration::from_millis(ms)), at.elapsed()) }
+    #[test]
+    fn a_program_never_holds_us() {
+        let (r, _) = sh("echo one; echo two >&2; exit 3", 5000);
+        assert_eq!(r, Some((false, b"one\n".to_vec(), b"two\n".to_vec())));
+        let (r, t) = sh("sleep 30 & echo here", 20_000);
+        assert!(t < Duration::from_secs(3), "{t:?}");
+        assert_eq!(r.unwrap().1, b"here\n");
+        let (r, t) = sh("sleep 30", 300);
+        assert!(r.is_none() && t < Duration::from_secs(3), "{t:?}");
+        let (r, t) = sh("sleep 30 & sleep 30", 300);
+        assert!(r.is_none() && t < Duration::from_secs(3), "{t:?}");
+        let (r, t) = sh("yes", 700);
+        assert!(r.is_none() && t < Duration::from_secs(3), "{t:?}");
+    }
+    #[test]
+    fn what_it_says_has_a_size() {
+        let (r, _) = sh("head -c 40000000 /dev/zero; echo end >&2", 20_000);
+        let (good, out, err) = r.unwrap();
+        assert_eq!((good, out.len(), err), (true, MOST, b"end\n".to_vec()));
+        let (r, _) = sh("head -c 3000000 /dev/zero", 20_000);
+        assert_eq!(r.unwrap().1.len(), 3_000_000);
+    }
+    #[test]
+    fn a_file_is_written_whole_or_not_at_all() {
+        use std::os::unix::fs::PermissionsExt;
+        let d = std::env::temp_dir().join(format!("util-{}", std::process::id()));
+        std::fs::create_dir_all(&d).unwrap();
+        let (real, name, other) = (d.join("real"), d.join("name"), d.join("other"));
+        std::fs::write(&real, "a").unwrap(); std::fs::write(&other, "mine").unwrap();
+        std::fs::set_permissions(&real, std::fs::Permissions::from_mode(0o600)).unwrap();
+        std::os::unix::fs::symlink(&real, &name).unwrap();
+        std::os::unix::fs::symlink(&other, d.join("real.new")).unwrap();
+        save(&name, b"b").unwrap();
+        assert!(name.is_symlink() && read(&real.to_string_lossy()) == "b" && read(&other.to_string_lossy()) == "mine");
+        assert_eq!(real.metadata().unwrap().permissions().mode() & 0o777, 0o600);
+        std::os::unix::fs::symlink("/etc/passwd", d.join("far")).unwrap();
+        assert!(save(&d.join("far"), b"x").is_err() && save(&d, b"x").is_err());
+        assert_eq!(std::fs::read_dir(&d).unwrap().count(), 5);
+        std::fs::remove_dir_all(&d).unwrap();
+    }
 }

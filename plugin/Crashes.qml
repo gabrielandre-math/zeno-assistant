@@ -166,11 +166,11 @@ Item {
         // What needs the password of the computer waits for the person, with the command in sight.
         Column {
           visible: row.step !== ""; width: parent.width; spacing: 8
-          Label { width: parent.width; wrapMode: Text.Wrap; text: page.app.t("cr.step") + (row.fix && row.fix.why ? ". " + row.fix.why : "") }
+          Label { width: parent.width; wrapMode: Text.Wrap; text: page.app.t(row.fix && row.fix.can ? "cr.step" : "cr.hand") + (row.fix && row.fix.why ? ". " + row.fix.why : "") }
           Rectangle {
             width: parent.width; height: Math.max(order.height + 20, 44); radius: 12; color: Look.fill
             Label { id: order; x: 12; anchors.verticalCenter: parent.verticalCenter; width: parent.width - go.width - 34; wrapMode: Text.WrapAnywhere; font.family: "monospace"; font.pixelSize: 12; text: row.step }
-            Button { id: go; anchors.right: parent.right; anchors.rightMargin: 5; anchors.verticalCenter: parent.verticalCenter; enabled: !asking.running; text: page.app.t("cr.apply"); onClicked: page.mechanic("", ["apply", row.fix.id]) }
+            Button { id: go; anchors.right: parent.right; anchors.rightMargin: 5; anchors.verticalCenter: parent.verticalCenter; readonly property bool can: !!row.fix && row.fix.can === true; enabled: !can || !asking.running; text: page.app.t(can ? "cr.apply" : taken.running ? "cr.copied" : "cr.copy"); onClicked: { if (can) page.mechanic("", ["apply", row.fix.id]); else { Quickshell.clipboardText = row.step; taken.restart() } } Timer { id: taken; interval: 1600 } }
           }
         }
       }

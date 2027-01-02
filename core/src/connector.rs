@@ -69,14 +69,14 @@ pub fn beat(l: &Value) -> bool {
         // What was known stays on the screen, with the word that it is not of now.
         let mut old = if before.is_object() { before } else { json!({}) };
         old["state"] = v["state"].clone();
-        let good = save(&file, old.to_string().as_bytes(), ".new").is_ok();
+        let good = save(&file, old.to_string().as_bytes()).is_ok();
         crate::assistant::locals();
         return good;
     }
     let (fresh, seen) = news(&v, &before);
     let mut keep = v.clone();
     keep["seen"] = json!(seen);
-    let good = save(&file, keep.to_string().as_bytes(), ".new").is_ok();
+    let good = save(&file, keep.to_string().as_bytes()).is_ok();
     if before["state"] != "on" { crate::assistant::locals(); }
     if level(l) == "tell" && !fresh.is_empty() { tell(l, &fresh); }
     good

@@ -2,6 +2,7 @@
 // fence, checks the result, and puts everything back if it got worse. The fence serves every other task of the team.
 use crate::team::{self, Member};
 use crate::guard::{self, words};
+use crate::root;
 use crate::util::{capture, home, hypr, out, read, save, which};
 use serde_json::{Value, json};
 use std::collections::BTreeSet;
@@ -60,7 +61,7 @@ pub fn ask(job: &Value, by_hand: bool) -> bool {
     let file = queue.join(format!("{}-{}.json", now(), text(job, "pid")));
     let mut job = job.clone();
     job["hand"] = json!(by_hand);
-    if save(&file, job.to_string().as_bytes(), ".new").is_err() {
+    if save(&file, job.to_string().as_bytes()).is_err() {
         return false;
     }
     guard::note(&text(&job, "pid"), json!({ "state": "queued", "at": now() }));
@@ -112,7 +113,7 @@ fn queue() {
         let going = file.with_extension("going");
         if job["pid"].is_string() {
             job["tries"] = json!(job["tries"].as_u64().unwrap_or(0) + 1);
-            let _ = save(&going, job.to_string().as_bytes(), ".new");
+            let _ = save(&going, job.to_string().as_bytes());
         }
         let _ = std::fs::remove_file(&file);
         if job["pid"].is_string() {
@@ -275,14 +276,14 @@ Folders you may write to (everything in them was copied beforehand):
 
 Never: delete or move the person's files; read or touch passwords, keys, browser profiles, mail, messages or projects; create services, timers or things that start by themselves; download and run anything; install, remove or change packages; restart or kill programs. The caller reloads Hyprland, the shell and services after you, checks them, and undoes your changes if something got worse.
 
-If the right repair needs root or a package change, do not try it: put one exact, safe, reversible command in `command` and the reason in `why`. Leave both empty otherwise.
+If the right repair needs root or a package change, do not try it: put one exact, safe, reversible command in `command` and the reason in `why`. Leave both empty otherwise. Only these can run from the report, once the person sees them and types the password: {}. Anything else is shown for the person to run in a terminal.
 
 Answer in {lang}, in plain words for someone who is not a programmer, without mentioning yourself:
 - cause: what happened and why, at most 200 characters.
 - did: what was changed and what it does, at most 200 characters; empty when nothing was changed.
 - certainty: proven, likely or unknown.
 - files: full path of every file you changed or created.
-- details: the evidence and reasoning, up to 1500 characters."
+- details: the evidence and reasoning, up to 1500 characters.", root::PROPOSED
     )
 }
 
@@ -374,8 +375,10 @@ pub(crate) fn work(who: &Member, dir: &Path, desk: &Path, all: &[PathBuf], ask: 
             _ => { let _ = child.kill(); let _ = child.wait(); return None; }
         }
         let size = std::fs::metadata(&log).map_or(0, |m| m.len() as usize);
+        // Nothing that is worth reading is this long: it is talking to itself, or a file came out whole.
+        if size > LONGEST { let _ = child.kill(); let _ = child.wait(); return None; }
         if size > seen {
-            let new = read(&log.to_string_lossy()).get(seen..).unwrap_or("").to_string();
+            let new = since(&log, seen);
             let now = new.lines().filter_map(step_of).last();
             asked += new.lines().filter(|l| l.contains("\"item.completed\"") && l.contains("\"mcp_tool_call\"") || l.contains("\"tool_use\"") && l.contains("\"mcp__")).count();
             seen = size;
@@ -392,6 +395,16 @@ pub(crate) fn work(who: &Member, dir: &Path, desk: &Path, all: &[PathBuf], ask: 
     let mut files = touched(dir, desk, all);
     files.extend(v["files"].as_array().into_iter().flatten().filter_map(Value::as_str).map(|f| full(f, desk)));
     v.is_object().then_some((v, files))
+}
+
+const LONGEST: usize = 128 << 20;
+/// What was added to a log after the first `seen` bytes.
+fn since(log: &Path, seen: usize) -> String {
+    use std::os::unix::fs::FileExt;
+    let Ok(f) = std::fs::File::open(log) else { return String::new() };
+    let mut b = vec![0; f.metadata().map_or(0, |m| (m.len() as usize).saturating_sub(seen)).min(LONGEST)];
+    let n = f.read_at(&mut b, seen as u64).unwrap_or(0);
+    String::from_utf8_lossy(&b[..n]).into_owned()
 }
 
 /// The files that the log of a task says it changed.
@@ -563,7 +576,7 @@ fn repair(job: &Value) {
     let key = mark(job);
     let times = done[&key]["times"].as_u64().unwrap_or(0) + u64::from(answer.is_some());
     done[&key] = json!({ "times": times, "last": now(), "title": title });
-    let _ = save(&base().join("done.json"), done.to_string().as_bytes(), ".new");
+    let _ = save(&base().join("done.json"), done.to_string().as_bytes());
     let Some((v, named)) = answer else { return give_up("answer") };
     let files = changed(&dir, &all, &named);
     let mut state = match (files.is_empty(), text(&v, "certainty").as_str()) { (false, _) => "fixed", (true, "unknown") => "unknown", _ => "found" };
@@ -574,8 +587,9 @@ fn repair(job: &Value) {
         println!("repair {name}: undone, {e}");
     }
     let paths: Vec<String> = files.iter().map(|f| f.to_string_lossy().into_owned()).collect();
-    let fix = json!({ "id": name, "state": state, "agent": id, "name": by, "cause": text(&v, "cause"), "did": text(&v, "did"), "certainty": text(&v, "certainty"), "files": paths, "command": text(&v, "command"), "why": text(&v, "why"), "details": text(&v, "details"), "at": now() });
-    let _ = save(&dir.join("report.json"), serde_json::to_string_pretty(&fix).unwrap_or_default().as_bytes(), ".new");
+    let (command, can) = root::proposal(&text(&v, "command"));
+    let fix = json!({ "id": name, "state": state, "agent": id, "name": by, "cause": text(&v, "cause"), "did": text(&v, "did"), "certainty": text(&v, "certainty"), "files": paths, "command": command, "can": can, "why": text(&v, "why"), "details": text(&v, "details"), "at": now() });
+    let _ = save(&dir.join("report.json"), serde_json::to_string_pretty(&fix).unwrap_or_default().as_bytes());
     guard::note(&pid, fix.clone());
     let see = vec![w.get("r.see").to_string(), format!("{}/.local/bin/zeno", home()), "crashes".into()];
     let me = crate::util::me().map(|p| p.to_string_lossy().into_owned()).unwrap_or_default();
@@ -585,7 +599,7 @@ fn repair(job: &Value) {
     match state {
         "fixed" => body = format!("{body}\n{}", text(&v, "did")),
         "undone" => body = format!("{body}\n{}", w.get("r.undoneBody")),
-        _ if !text(&v, "command").is_empty() => body = format!("{body}\n{}", w.get("r.needs")),
+        _ if !text(&v, "command").is_empty() => body = format!("{body}\n{}", w.get(if fix["can"] == true { "r.needs" } else { "r.byHand" })),
         _ => {}
     }
     tell(&w.with(&format!("r.{state}"), &title), &body, &acts, 20);
@@ -600,7 +614,7 @@ fn report(id: &str) -> Option<(PathBuf, Value)> {
 fn mark_as(dir: &Path, mut v: Value, state: &str) {
     v["state"] = json!(state);
     v["at"] = json!(now());
-    let _ = save(&dir.join("report.json"), serde_json::to_string_pretty(&v).unwrap_or_default().as_bytes(), ".new");
+    let _ = save(&dir.join("report.json"), serde_json::to_string_pretty(&v).unwrap_or_default().as_bytes());
     guard::renote(v["id"].as_str().unwrap_or(""), v.clone());
 }
 
@@ -616,14 +630,12 @@ fn undo(id: &str) -> i32 {
     i32::from(!good)
 }
 
-/// The step that needs root: the person sees the command and types the password.
+/// The step that needs root: the person sees the command and types the password. It is looked at again, for the report is only a file.
 fn apply(id: &str) -> i32 {
     let w = words();
     let Some((dir, mut v)) = report(id) else { return 1 };
-    let command = text(&v, "command");
-    if command.is_empty() { return 1; }
-    out(&["omarchy-shell", "-q", "omarchy.polkit", "expect", &format!("bash -c {command}"), &cut(&text(&v, "why"), 160)]);
-    let good = capture(Command::new("pkexec").args(["bash", "-c", &command]), Duration::from_secs(1800)).is_some_and(|r| r.0);
+    let Some(line) = root::split(&text(&v, "command")).and_then(|c| root::accepted(&c, root::Reach::Proposed, &root::Here)) else { return 1 };
+    let good = root::go(&line, &text(&v, "why"));
     if good { v["applied"] = json!(true); mark_as(&dir, v, "fixed"); }
     tell(w.get(if good { "r.applied" } else { "r.notApplied" }), "", &[], 8);
     i32::from(!good)

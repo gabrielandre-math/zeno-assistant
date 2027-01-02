@@ -178,7 +178,7 @@ fn tidy() {
     }
     all.sort_by_key(|d| text(d, "day"));
     let extra = all.len().saturating_sub(400);
-    let _ = save(&file("days.json"), json!(all[extra..]).to_string().as_bytes(), ".new");
+    let _ = save(&file("days.json"), json!(all[extra..]).to_string().as_bytes());
 }
 /// The lines since a moment.
 fn since(t: i64) -> Vec<Value> {

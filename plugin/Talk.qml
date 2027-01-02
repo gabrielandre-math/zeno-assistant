@@ -195,12 +195,14 @@ Stage {
             Approval { id: act; required property int index; job: row.job; at: index; Connections { target: talk; function onAgreed(id, at) { if (id === row.job.id && at === act.index) act.agree() } } }
           }
 
-          // A step that needs the password of the computer, with the command in sight.
+          // A step that needs the password of the computer, with the command in sight. One that is not known here is only copied.
+          Plain { visible: step.visible && !row.job.can; width: parent.width; wrapMode: Text.Wrap; font.pixelSize: 12; text: talk.t("hand") }
           Rectangle {
+            id: step
             visible: !row.going && !!row.job.command && !row.job.applied && row.job.state !== "undone"
             width: parent.width; height: order.height + 28; radius: 16; color: Look.fill
             Label { id: order; x: 16; anchors.verticalCenter: parent.verticalCenter; width: parent.width - apply.width - 44; wrapMode: Text.WrapAnywhere; elide: Text.ElideNone; font.family: "monospace"; font.pixelSize: 12; text: row.job.command || "" }
-            Chip { id: apply; anchors.right: parent.right; anchors.rightMargin: 10; anchors.verticalCenter: parent.verticalCenter; strong: true; text: talk.t("apply"); onClicked: Services.run(["apply", row.job.id]) }
+            Chip { id: apply; anchors.right: parent.right; anchors.rightMargin: 10; anchors.verticalCenter: parent.verticalCenter; strong: true; text: talk.t(row.job.can ? "apply" : taken.running ? "copied" : "copy"); onClicked: { if (row.job.can) Services.run(["apply", row.job.id]); else { Quickshell.clipboardText = row.job.command; taken.restart() } } Timer { id: taken; interval: 1600 } }
           }
           Flow {
             visible: !row.going; width: parent.width; spacing: 8

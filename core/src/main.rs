@@ -8,6 +8,7 @@ mod load;
 mod machine;
 mod nvml;
 mod repair;
+mod root;
 mod sentinel;
 mod team;
 mod util;
