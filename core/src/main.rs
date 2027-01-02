@@ -14,6 +14,7 @@ mod repair;
 mod root;
 mod running;
 mod sentinel;
+mod standard;
 mod team;
 mod util;
 
