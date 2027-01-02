@@ -1,6 +1,6 @@
 [package]
 name = "zeno-core"
-version = "0.1.5"
+version = "0.1.6"
 edition = "2024"
 rust-version = "1.88"
 description = "The program behind Zeno Assistant: it asks the accounts, keeps the record of the computer and watches over it."

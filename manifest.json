@@ -2,7 +2,7 @@
   "schemaVersion": 1,
   "id": "io.github.gabrielandre-math.zeno-assistant",
   "name": "Zeno Assistant",
-  "version": "0.1.5",
+  "version": "0.1.6",
   "author": "Gabriel Andre",
   "license": "MIT",
   "description": "One conversation for your agents and your services: it answers, watches over the computer and asks before anything is sent",
