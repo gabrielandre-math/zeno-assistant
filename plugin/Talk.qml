@@ -144,7 +144,7 @@ Stage {
           Plain { visible: row.job.kind === "brief" || row.job.kind === "news"; font.pixelSize: 12; text: talk.t(row.job.kind) + ", " + Services.when(row.job.began || 0) }
 
           // What each account is at
-          Row { visible: row.going && !(row.job.parts || []).length; spacing: 10; Beat { anchors.verticalCenter: parent.verticalCenter; on: row.going } Label { font.pixelSize: 12; color: Look.dim; text: talk.t(row.job.state === "working" ? "step." + (row.job.step || "read") : row.job.state) } }
+          Doing { visible: row.going && !(row.job.parts || []).length; job: row.job }
           Column {
             visible: row.going && (row.job.parts || []).length > 0; width: parent.width; spacing: 6
             Repeater {

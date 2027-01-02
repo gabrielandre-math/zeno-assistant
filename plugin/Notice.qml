@@ -109,7 +109,7 @@ PanelWindow {
           Label { x: 31; height: parent.height; width: parent.width - x - 40; font.pixelSize: 12; font.weight: Font.DemiBold; text: notice.job && notice.job.kind !== "ask" && notice.job.title ? notice.job.title : Services.name }
           Press { tip: "close"; anchors.right: parent.right; width: 26; height: 26; radius: 13; onClicked: notice.away(); Glyph { anchors.centerIn: parent; text: "󰅖"; font.pixelSize: 12; color: Look.dim } }
         }
-        Row { visible: notice.going || notice.following; x: 18; spacing: 10; Beat { anchors.verticalCenter: parent.verticalCenter } Label { font.pixelSize: 12; color: Look.dim; text: notice.t(notice.going && notice.job.state !== "working" ? notice.job.state : "step." + (notice.going && notice.job.step || "read")) } }
+        Doing { visible: notice.going || notice.following; x: 18; job: notice.job || ({}) }
         Said {
           x: 18; width: parent.width - 36
           visible: !notice.going && said !== "" && !(notice.job.kind === "news" && notice.things.length)

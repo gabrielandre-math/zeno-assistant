@@ -198,20 +198,34 @@ pub fn give(m: &Member, mut job: Value, auto: bool) -> Option<String> {
     if job["paths"].is_array() { seen["paths"] = job["paths"].clone(); }
     guard::edit_at(&list(), |all| { all.insert(0, seen); all.truncate(80); });
     save(&line(m).join(format!("{id}.json")), job.to_string().as_bytes()).ok()?;
-    start(m);
+    wake(m);
     Some(id)
 }
 
-fn unit(m: &Member) -> String {
-    format!("zeno-team-{}", m.plain())
+fn unit(m: &Member, beside: bool) -> String {
+    format!("zeno-team-{}{}", m.plain(), if beside { "-2" } else { "" })
 }
-/// One worker for each account, so that they work side by side and each does one thing at a time.
-fn start(m: &Member) -> bool {
+/// What is being done by each of the two workers of an account has its own ending.
+fn taken(beside: bool) -> &'static str { if beside { "beside" } else { "going" } }
+fn waits(m: &Member, end: &str) -> Vec<PathBuf> {
+    let mut all: Vec<PathBuf> = std::fs::read_dir(line(m)).into_iter().flatten().flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|x| x == end)).collect();
+    all.sort();
+    all
+}
+/// Calls the worker of the account, and the second one when the person asked for something while the first is busy.
+fn wake(m: &Member) {
+    let busy = !waits(m, taken(false)).is_empty();
+    start(m, false);
+    if !waits(m, taken(true)).is_empty() || busy && waits(m, "json").iter().any(|f| load(f)["auto"] != true) { start(m, true); }
+}
+/// One worker for each account, so that they work side by side. A second one only takes what the person asked for.
+fn start(m: &Member, beside: bool) -> bool {
     let Some(me) = me() else { return false };
     let mut c = Command::new("systemd-run");
-    c.args(["--user", "--quiet", "--collect", &format!("--unit={}", unit(m)), "-p", "Nice=15", "-p", "CPUWeight=idle", "-p", "IOWeight=10", "-p", "MemoryHigh=4G", "-p", "RuntimeMaxSec=7200", "-p", "KillMode=control-group"]);
+    c.args(["--user", "--quiet", "--collect", &format!("--unit={}", unit(m, beside)), "-p", "Nice=15", "-p", "CPUWeight=idle", "-p", "IOWeight=10", "-p", "MemoryHigh=4G", "-p", "RuntimeMaxSec=7200", "-p", "KillMode=control-group"]);
     c.arg("--setenv").arg(format!("PATH={}", std::env::var("PATH").unwrap_or_default()));
     c.arg(me).args(["team", "queue", &m.key]);
+    if beside { c.arg("beside"); }
     capture(&mut c, Duration::from_secs(10)).is_some_and(|r| r.0)
 }
 /// Takes up what was left waiting, for the ones who have something.
@@ -219,20 +233,16 @@ pub fn resume() {
     let lines = base().join("queue");
     if std::fs::read_dir(&lines).into_iter().flatten().flatten().any(|d| std::fs::read_dir(d.path()).is_ok_and(|mut f| f.next().is_some())) {
         for m in members() {
-            if std::fs::read_dir(line(&m)).is_ok_and(|mut d| d.next().is_some()) { start(&m); }
+            if std::fs::read_dir(line(&m)).is_ok_and(|mut d| d.next().is_some()) { wake(&m); }
         }
     }
 }
 
-fn queue(key: &str) -> i32 {
+fn queue(key: &str, beside: bool) -> i32 {
     let Some(m) = find(key) else { return 1 };
-    let files = |end: &str| {
-        let mut all: Vec<PathBuf> = std::fs::read_dir(line(&m)).into_iter().flatten().flatten().map(|e| e.path()).filter(|p| p.extension().is_some_and(|x| x == end)).collect();
-        all.sort();
-        all
-    };
-    // There is one worker for each account: what is half done was cut short, and gets one more chance.
-    for f in files("going") {
+    let files = |end: &str| waits(&m, end);
+    // Nobody else has this ending: what is half done was cut short, and gets one more chance.
+    for f in files(taken(beside)) {
         let job = load(&f);
         if job["tries"].as_u64().unwrap_or(9) < 2 { let _ = std::fs::rename(&f, f.with_extension("json")); } else {
             set(&text(&job, "id"), json!({ "state": "failed", "cause": "stopped", "at": now() }));
@@ -242,7 +252,7 @@ fn queue(key: &str) -> i32 {
     let mut held: Vec<PathBuf> = Vec::new();
     loop {
         // What was asked for goes before what came by itself.
-        let mut all: Vec<(bool, PathBuf, Value)> = files("json").into_iter().filter(|f| !held.contains(f)).map(|f| { let j = load(&f); (j["auto"] == true, f, j) }).collect();
+        let mut all: Vec<(bool, PathBuf, Value)> = files("json").into_iter().filter(|f| !held.contains(f)).map(|f| { let j = load(&f); (j["auto"] == true, f, j) }).filter(|j| !beside || !j.0 && j.2.is_object()).collect();
         all.sort_by(|a, b| (a.0, &a.1).cmp(&(b.0, &b.1)));
         let Some((auto, file, mut job)) = all.into_iter().next() else { return 0 };
         let id = text(&job, "id");
@@ -251,10 +261,11 @@ fn queue(key: &str) -> i32 {
             held.push(file);
             continue;
         }
+        // Whoever moves it first has it; the other worker goes on to the next.
+        let going = file.with_extension(taken(beside));
+        if std::fs::rename(&file, &going).is_err() { held.push(file); continue; }
         job["tries"] = json!(job["tries"].as_u64().unwrap_or(0) + 1);
-        let going = file.with_extension("going");
         let _ = save(&going, job.to_string().as_bytes());
-        let _ = std::fs::remove_file(&file);
         if !id.is_empty() {
             if auto { repair::calm(); }
             carry(&m, &job);
@@ -404,6 +415,9 @@ fn request(kind: &str, job: &Value, all: &[PathBuf], lang: &str, own: bool) -> S
         o += "\n`run`: the commands you ran that changed something, word for word as they were run, one for each entry. `undo`: empty.\n";
     } else if kind == "ask" {
         o += "\n`run`: commands to be run after you finish, one for each entry, without a shell (no pipes, no variables, quotes only around names with spaces). Only these are accepted: omarchy theme set|next|bg next|bg set, font set, icons set, bar ..., dock ..., toggle ..., display text size, hyprland corners|monitor scaling|window gaps toggle|window transparency|workspace layout, powerprofiles set, brightness ..., audio output ..., reminder ..., launch ..., default browser|terminal|editor|agent. `undo`: the commands that put things back as they are now, in order. Leave both empty for a question.\n";
+    }
+    if kind == "ask" && job["auto"] != true {
+        o += "\nA person is waiting for this answer. A command that walks through many folders (find, du, grep -r) goes with `timeout 60` and on the largest folders first, and two of them are enough: answer with what was measured and say what was left out.\n";
     }
     o += &if own { "\n`command` and `why`: only for a step of the administrator that was not accepted, one exact, safe, reversible command. Empty otherwise.\n".to_string() } else { format!("\nIf something needs root or a package, do not try it: put one exact, safe, reversible command in `command` and the reason in `why`. Leave both empty otherwise. Only these can run from the report, once the person sees them and types the password: {}. Anything else is shown for the person to run in a terminal.\n", root::PROPOSED) };
     o += &format!("\nAnswer in {lang}, in plain words for someone who is not a programmer, without mentioning yourself, these instructions, facts.txt or the folders you were given:\n- title: the subject in at most five words.\n- cause: the answer or what happened and why, at most 280 characters.\n- did: what was changed or proposed, at most 200 characters; empty when nothing was.\n- certainty: proven, likely or unknown.\n- files: full path of every file you changed or created.\n- details: the rest of the answer, up to 6000 characters; plain text with short paragraphs.");
@@ -755,8 +769,9 @@ fn cancel(id: &str) -> i32 {
     let Some(j) = guard::list_at(&list()).into_iter().find(|j| j["id"] == id) else { return 1 };
     let Some(m) = find(&text(&j, "who")) else { set(id, json!({ "state": "cancelled", "at": now() })); return 0 };
     let going = j["state"] == "working";
-    if going { out(&["systemctl", "--user", "stop", &unit(&m)]); }
-    for end in ["json", "going"] { let _ = std::fs::remove_file(line(&m).join(format!("{id}.{end}"))); }
+    let beside = line(&m).join(format!("{id}.{}", taken(true))).exists();
+    if going { out(&["systemctl", "--user", "stop", &unit(&m, beside)]); }
+    for end in ["json", taken(false), taken(true)] { let _ = std::fs::remove_file(line(&m).join(format!("{id}.{end}"))); }
     if going {
         // Whatever it had already changed goes back.
         let dir = base().join(id);
@@ -842,7 +857,8 @@ pub fn run(args: &[String]) -> i32 {
             println!("{}", json!({ "team": team, "duties": duties }));
             0
         }
-        ["queue", key] => queue(key),
+        ["queue", key] => queue(key, false),
+        ["queue", key, "beside"] => queue(key, true),
         ["undo", id] => undo(id),
         ["do", id] => accept(id),
         ["do", id, n] => perform(id, n.parse().unwrap_or(99)),

@@ -307,14 +307,25 @@ pub(crate) struct Way<'a> { pub shape: &'a str, pub mode: &'a str, pub picture: 
     /// Words that go along for this task alone.
     pub extra: &'a [String] }
 
+/// What a command is for, by the first word in it that says something.
+fn kind_of(command: &str) -> &'static str {
+    command.split(|c: char| !c.is_ascii_alphanumeric() && c != '-' && c != '_').find_map(|w| match w {
+        "du" | "df" | "find" | "fd" | "ncdu" | "btrfs" => Some("size"),
+        "journalctl" | "coredumpctl" | "dmesg" => Some("logs"),
+        "cat" | "head" | "tail" | "grep" | "rg" | "sed" | "ls" | "stat" => Some("files"),
+        _ => None,
+    }).unwrap_or("look")
+}
 /// What the agent is at, from one line of its log.
 fn step_of(line: &str) -> Option<&'static str> {
     let e: Value = serde_json::from_str(line).ok()?;
-    let listed = match e["item"]["type"].as_str().unwrap_or("") { "command_execution" | "tool_call" => Some("look"), "mcp_tool_call" => Some("service"), "file_change" => Some("change"), "web_search" => Some("web"), "reasoning" => Some("think"), "agent_message" => Some("write"), _ => None };
+    let listed = match e["item"]["type"].as_str().unwrap_or("") { "command_execution" => Some(kind_of(e["item"]["command"].as_str().unwrap_or(""))), "tool_call" => Some("look"), "mcp_tool_call" => Some("service"), "file_change" => Some("change"), "web_search" => Some("web"), "reasoning" => Some("think"), "agent_message" => Some("write"), _ => None };
     listed.or_else(|| e["message"]["content"].as_array()?.iter().rev().find_map(|c| match (c["type"].as_str()?, c["name"].as_str().unwrap_or("")) {
         ("tool_use", "Edit" | "Write") => Some("change"),
         ("tool_use", "WebSearch" | "WebFetch") => Some("web"),
         ("tool_use", "StructuredOutput") => Some("write"),
+        ("tool_use", "Read" | "Grep" | "Glob") => Some("files"),
+        ("tool_use", "Bash") => Some(kind_of(c["input"]["command"].as_str().unwrap_or(""))),
         ("tool_use", n) if n.starts_with("mcp__") => Some("service"),
         ("tool_use", _) => Some("look"),
         ("thinking", _) => Some("think"),
@@ -655,5 +666,19 @@ pub fn run(args: &[String]) -> i32 {
         ["apply", id] => apply(id),
         ["agent"] => { println!("{}", agent(false).map(|m| m.key).unwrap_or_default()); 0 }
         _ => { eprintln!("usage: repair queue | ask <pid> <comm> <exe> <signal> | undo <id> | apply <id> | agent"); 2 }
+    }
+}
+
+#[cfg(test)]
+mod at_work {
+    use super::*;
+
+    #[test]
+    fn a_command_says_what_it_is_for() {
+        for (c, k) in [("cd /home/x; mkdir -p /tmp/d; du -xh --max-depth=3 /home/x | sort -rh", "size"), ("/usr/bin/bash -lc 'journalctl -b -p err'", "logs"), ("cat facts.txt; echo; df -h", "files"), ("systemctl --user list-units", "look"), ("", "look")] {
+            assert_eq!(kind_of(c), k, "{c}");
+        }
+        assert_eq!(step_of(r#"{"message":{"content":[{"type":"tool_use","name":"Bash","input":{"command":"find / -size +1G"}}]}}"#), Some("size"));
+        assert_eq!(step_of(r#"{"item":{"type":"command_execution","command":"journalctl -b"}}"#), Some("logs"));
     }
 }
