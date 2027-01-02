@@ -22,8 +22,14 @@ aside() {
   mkdir -p "$gone/$(dirname "$at")" && mv -- "$1" "$gone/$at"
 }
 
+# What was there before in its place: the link, when it was one, or the copy.
+give() { # file
+  local at=${1#"$HOME"/}
+  if [[ -L $kept/links/$at ]]; then copy "$kept/links/$at" "$1"; else copy "$kept/before/$at" "$1"; fi
+}
+
 main() {
-  local yes= settings= f at rest before cloned= size where
+  local yes= settings= f at rest before folders cloned= size where
   while (($#)); do
     case $1 in
       --yes | -y) yes=y ;;
@@ -41,8 +47,8 @@ main() {
   say "Your files go back to what they were. What was added goes to the trash, with the conversation and the record of the computer."
   ask "Remove $title?" || die "Nothing was changed."
   gone=$HOME/.local/share/$name-removed
-  [[ -e $gone ]] && gone=$gone-$(date +%Y%m%d-%H%M%S)
-  mkdir -p "$gone"
+  [[ -e $gone || -L $gone ]] && gone=$gone-$(date +%Y%m%d-%H%M%S)
+  mkdir -- "$gone" || die "$(short "$gone") could not be made. Nothing was changed."
   rest=$gone/rest before=$kept/before
 
   # ---- 1. files that others write in too
@@ -50,27 +56,28 @@ main() {
   if [[ -f $f ]]; then
     without "$f" >"$rest"
     # The same as before, blank lines aside: then it is the copy that comes back.
-    if [[ -f $before/.config/hypr/hyprland.lua ]] && cmp -s <(grep -v '^$' "$rest") <(grep -v '^$' "$before/.config/hypr/hyprland.lua"); then cp "$before/.config/hypr/hyprland.lua" "$rest"; fi
-    cat "$rest" >"$f"
+    if [[ -f $before/.config/hypr/hyprland.lua ]] && cmp -s <(grep -v '^$' "$rest") <(grep -v '^$' "$before/.config/hypr/hyprland.lua"); then give "$f"
+    else put "$f" <"$rest"; fi
   fi
   f=$config/omarchy/shell.json
   if [[ -f $f ]] && jq --arg id "$id" '
     def ours: (if type == "object" then .id // "" else . end) == $id;
     if .bar.layout then .bar.layout |= map_values(if type == "array" then map(select(ours | not)) else . end) else . end
     | if .plugins then .plugins |= map(select(ours | not)) else . end' "$f" >"$rest" && [[ -s $rest ]]; then
-    if same_bar "$rest" "$before/.config/omarchy/shell.json"; then cat "$before/.config/omarchy/shell.json" >"$f"
+    if same_bar "$rest" "$before/.config/omarchy/shell.json"; then give "$f"
     elif [[ ! -e $before/.config/omarchy/shell.json ]] && same_bar "$rest" "$omarchy/config/omarchy/shell.json"; then aside "$f"
-    else cat "$rest" >"$f"; fi
+    else put "$f" <"$rest"; fi
   fi
 
   # ---- 2. what was added: the list was written as each one came in
   while IFS= read -r at; do [[ -n $at ]] && ! is_shared "$at" && aside "$HOME/$at"; done < <(cat "$kept/made" 2>/dev/null)
   # A file of yours that had the same name as one of ours.
   while IFS= read -r -d '' f; do
-    at=${f#"$before/"}
-    is_shared "$at" || { aside "$HOME/$at"; cp -p "$f" "$HOME/$at"; }
-  done < <(find "$before" -type f -print0 2>/dev/null)
+    at=${f#"$kept/"*/}
+    is_shared "$at" || { aside "$HOME/$at"; give "$HOME/$at"; }
+  done < <(find "$before" "$kept/links" \( -type f -o -type l \) -print0 2>/dev/null)
   if [[ -f $kept/cloned ]]; then cloned=y; else aside "$plugins/$id"; fi
+  folders=$(tac "$kept/folders" 2>/dev/null)
   if [[ -n $settings && -f $own/settings.json ]]; then
     cp "$own/settings.json" "$rest"; aside "$own"
     mkdir -p "$own" && cp "$rest" "$own/settings.json"
@@ -78,6 +85,8 @@ main() {
     aside "$own"
   fi
   for f in "$share" "$cache" "$state"; do aside "$f"; done
+  # Folders that were made for us go only if they are empty.
+  while IFS= read -r at; do [[ -n $at ]] && rmdir -- "$HOME/$at" 2>/dev/null; done <<<"$folders"
   size=$(du -sh "$gone" | cut -f1)
   if gio trash -- "$gone" 2>/dev/null; then where="the trash"; else where=$(short "$gone"); fi
 

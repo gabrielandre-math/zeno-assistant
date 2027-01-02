@@ -35,61 +35,102 @@ ask() {
   [[ ${answer,,} == y* ]]
 }
 
-# ---- the record: a copy of every file that was here before, and the names of the ones that were not
+# ---- where we write
+# Nothing is written through a link. What we put in a folder is first made beside it under a random name, and then takes the name: a link that
+# had that name is replaced, and what it led to is not touched.
+tell_links() { # files: says which ones are links, before they change
+  local f; for f; do [[ ! -L $f ]] || say "$(short "$f") is a link to $(readlink -- "$f"). A file takes its place, what it leads to stays as it is, and the link comes back when you uninstall."; done
+}
+yours() { # a folder that is yours, and not open to everyone
+  local d; d=$(realpath -e -- "$1" 2>/dev/null) && [[ -d $d && -O $d && $(stat -c %A -- "$d") != ????????w* ]]
+}
+# Before anything changes: the folders of ours are folders, never links, and the ones of yours are yours.
+check_places() {
+  local d
+  for d in "$own" "$share" "$state" "$kept" "$kept"/* "$cache" "$cache"/* "$plugins/$id"-*; do
+    [[ -L $d ]] && die "$(short "$d") is a link to $(readlink -- "$d"). That place is for files of $title only. Nothing was changed."
+  done
+  for d in "$HOME" "$config" "$config"/{omarchy,hypr,gtk-3.0,gtk-4.0,systemd} "$plugins" "$bin" "$HOME"/.local/{share,state} "$HOME/.cache"; do
+    [[ ! -e $d ]] || yours "$d" || die "$(short "$d") has to be a folder of yours, and not open to everyone. Nothing was changed."
+  done
+}
+# A copy of a file, or of a link, in the place of whatever has that name.
+copy() { # source, target
+  local new done=
+  yours "$(dirname -- "$2")" && new=$(mktemp -d "$(dirname -- "$2")/.$name.XXXXXX") || { warn "Left alone: $(short "$2")"; return 1; }
+  cp -pP -- "$1" "$new/it" && mv -fT -- "$new/it" "$2" && done=y
+  rm -rf -- "$new"
+  [[ -n $done ]]
+}
+put() { # file, permissions (the ones it has, when missing): writes it from the standard input
+  local new done=
+  yours "$(dirname -- "$1")" && new=$(mktemp "$(dirname -- "$1")/.$name.XXXXXX") || { warn "Left alone: $(short "$1")"; return 1; }
+  cat >"$new" && chmod "${2:-$(stat -Lc %a -- "$1" 2>/dev/null || echo 644)}" "$new" && mv -fT -- "$new" "$1" && done=y
+  [[ -n $done ]] || rm -f -- "$new"
+  [[ -n $done ]]
+}
+
+# ---- the record: a copy of every file that was here before, the links that were files, and the names of the ones that were not here
 keep() { # file
   local at=${1#"$HOME"/}
-  [[ -e $kept/before/$at || -L $kept/before/$at ]] && return
+  [[ -e $kept/before/$at || -L $kept/links/$at ]] && return
   grep -qxF -- "$at" "$kept/made" 2>/dev/null && return
-  mkdir -p "$kept"
-  if [[ -e $1 || -L $1 ]]; then
-    mkdir -p "$(dirname "$kept/before/$at")"
-    cp -pL -- "$1" "$kept/before/$at" # what a link leads to: it is the text that changes, never the link
+  if [[ -e $1 && ! -f $1 ]]; then warn "Left alone, because it is not a file: $(short "$1")"; return 1; fi
+  folder "$(dirname -- "$1")" || return 1
+  if [[ -L $1 ]]; then
+    mkdir -p "$(dirname -- "$kept/links/$at")"
+    cp -P -- "$1" "$kept/links/$at"
+  fi
+  if [[ -e $1 ]]; then
+    mkdir -p "$(dirname -- "$kept/before/$at")"
+    cp -pL -- "$1" "$kept/before/$at" # what it said, to know later if you changed it
   else
-    folder "$(dirname "$1")"
     printf '%s\n' "$at" >>"$kept/made"
   fi
 }
 folder() { # makes a folder, and remembers each one that was not here
   local d=$1 new=()
-  while [[ ! -d $d ]]; do new=("$d" "${new[@]}"); d=$(dirname "$d"); done
-  mkdir -p "$1" "$kept"
+  while [[ ! -d $d ]]; do new=("$d" "${new[@]}"); d=$(dirname -- "$d"); done
+  yours "$d" && mkdir -p -- "$1" "$kept" || { warn "Left alone: $(short "$1")"; return 1; }
   for d in "${new[@]}"; do [[ $d == "$state"* ]] || printf '%s\n' "${d#"$HOME"/}" >>"$kept/folders"; done
 }
-# Writes a file from the standard input, only when it says something else. A link stays a link.
+# Writes a file from the standard input, only when it says something else.
 write() {
-  local new
-  keep "$1"
-  new=$(mktemp "$(dirname "$1")/.$name.XXXXXX")
-  cat >"$new"
-  if [[ -e $1 ]] && cmp -s "$new" "$1"; then rm -f "$new"; return; fi
-  if [[ -L $1 ]]; then cat "$new" >"$1"; rm -f "$new"; return; fi
-  if [[ -e $1 ]]; then chmod --reference="$1" "$new"; else chmod 644 "$new"; fi
-  mv -f "$new" "$1"
+  local text
+  text=$(mktemp "$kept/.text.XXXXXX") && cat >"$text"
+  if keep "$1" && ! { [[ -f $1 ]] && cmp -s -- "$text" "$1"; }; then
+    put "$1" <"$text"
+  fi
+  rm -f -- "$text"
 }
 place() { # source, target: one file of ours in a folder that is not ours
   write "$2" <"$1"
-  [[ -x $1 ]] && chmod 755 "$2"
+  [[ -x $1 && -f $2 && ! -L $2 ]] && chmod 755 -- "$2"
   return 0
 }
 # Copies a folder of ours over another one, touching only what differs: open windows read from there.
-# What an earlier version put there and this one does not have goes away. A file that you put there stays.
+# What an earlier version put there and this one does not have goes away. A file that you put there stays, and so does a folder that you linked.
 mirror() { # source, target
-  local from=$1 to=$2 at=${2#"$HOME"/} f
-  folder "$to"
+  local from=$1 to=$2 at=${2#"$HOME"/} f new linked
+  [[ ! -L $to ]] && folder "$to" && new=$(mktemp -d "$to/.$name.XXXXXX") || { warn "Left alone: $(short "$to")"; return 1; }
+  mapfile -t linked < <(find "$to" -type l -xtype d -printf '%P\n')
+  for f in "${linked[@]}"; do [[ ! -d $from/$f ]] || warn "Left alone, because it is a link to another folder: $(short "$to/$f")"; done
   while IFS= read -r -d '' f; do
-    cmp -s "$from/$f" "$to/$f" && [[ ! -x $from/$f || -x $to/$f ]] && continue
-    mkdir -p "$(dirname "$to/$f")"
-    cp "$from/$f" "$to/$f.new" && mv -f "$to/$f.new" "$to/$f"
+    cmp -s -- "$from/$f" "$to/$f" && [[ ! -x $from/$f || -x $to/$f ]] && continue
+    through "$f" && continue
+    mkdir -p -- "$(dirname -- "$to/$f")" && cp -- "$from/$f" "$new/it" && mv -fT -- "$new/it" "$to/$f" || warn "Left alone: $(short "$to/$f")"
   done < <(cd "$from" && find . -type f -printf '%P\0')
   while IFS= read -r f; do
-    [[ $f == "$at"/* && ! -e $from/${f#"$at"/} && -f $HOME/$f ]] || continue
-    rm -f -- "$to/${f#"$at"/}" && rmdir --ignore-fail-on-non-empty "$(dirname "$HOME/$f")"
+    [[ $f == "$at"/* && ! -e $from/${f#"$at"/} && -f $HOME/$f ]] && ! through "${f#"$at"/}" || continue
+    rm -f -- "$HOME/$f" && rmdir --ignore-fail-on-non-empty -- "$(dirname -- "$HOME/$f")"
   done < <(cat "$kept/ours" 2>/dev/null)
-  { grep -vF -- "$at/" "$kept/ours" 2>/dev/null; (cd "$from" && find . -type f -printf "$at/%P\n"); } >"$kept/ours.new" && mv -f "$kept/ours.new" "$kept/ours"
+  rm -rf -- "$new"
+  { grep -vF -- "$at/" "$kept/ours" 2>/dev/null; (cd "$from" && find . -type f -printf "$at/%P\n"); } | put "$kept/ours"
 }
+through() { local l; for l in "${linked[@]}"; do [[ $1 == "$l" || $1 == "$l"/* ]] && return; done; return 1; } # is it inside a folder that is a link?
 link() { # target, name
-  keep "$2"
-  ln -sfn -- "$1" "$2"
+  [[ -L $2 && $(readlink -- "$2") == "$1" ]] && { grep -qxF -- "${2#"$HOME"/}" "$kept/made" 2>/dev/null || [[ -L $kept/links/${2#"$HOME"/} ]]; } && return
+  keep "$2" && ln -sfnT -- "$1" "$2"
 }
 
 # ---- our lines in files that are not ours
@@ -111,7 +152,7 @@ renew_shell() { # folders of code...
   if [[ -n $again && $now != "$(cat "$kept/code" 2>/dev/null)" ]] && running; then
     omarchy-restart-shell >/dev/null 2>&1 || { say "To see what is new in the bar: omarchy restart shell"; return; }
   fi
-  echo "$now" >"$kept/code"
+  echo "$now" | put "$kept/code"
 }
 version_of() { pacman -Q "$1" 2>/dev/null | awk '{ print $2 }'; }
 older() { [[ $1 != "$2" && $(printf '%s\n' "$1" "$2" | sort -V | head -1) == "$1" ]]; } # a, b: is a older than b?
