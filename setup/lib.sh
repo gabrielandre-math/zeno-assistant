@@ -41,8 +41,12 @@ ask() {
 tell_links() { # files: says which ones are links, before they change
   local f; for f; do [[ ! -L $f ]] || say "$(short "$f") is a link to $(readlink -- "$f"). A file takes its place, what it leads to stays as it is, and the link comes back when you uninstall."; done
 }
-yours() { # a folder that is yours, and not open to everyone
-  local d; d=$(realpath -e -- "$1" 2>/dev/null) && [[ -d $d && -O $d && $(stat -c %A -- "$d") != ????????w* ]]
+home=$(realpath -e -- "$HOME") named=$(realpath -ms -- "$HOME")
+meant() { # where a name of your home is, when neither it nor a folder above it leads elsewhere
+  local at; at=$(realpath -ms -- "$1"); printf '%s%s' "$home" "${at#"$named"}"
+}
+yours() { # a folder that is yours, not open to everyone, and at the place its name says
+  local d; d=$(realpath -e -- "$1" 2>/dev/null) && [[ $d == "$(meant "$1")" && -d $d && -O $d && $(stat -c %A -- "$d") != ????????w* ]]
 }
 # Before anything changes: the folders of ours are folders, never links, and the ones of yours are yours.
 check_places() {
@@ -51,7 +55,10 @@ check_places() {
     [[ -L $d ]] && die "$(short "$d") is a link to $(readlink -- "$d"). That place is for files of $title only. Nothing was changed."
   done
   for d in "$HOME" "$config" "$config"/{omarchy,hypr,gtk-3.0,gtk-4.0,systemd} "$plugins" "$bin" "$HOME"/.local/{share,state} "$HOME/.cache"; do
-    [[ ! -e $d ]] || yours "$d" || die "$(short "$d") has to be a folder of yours, and not open to everyone. Nothing was changed."
+    [[ -e $d || -L $d ]] || continue
+    [[ $(realpath -m -- "$d") == "$(meant "$d")" ]] ||
+      die "$(short "$d") is a link, or is inside one, and leads to $(realpath -m -- "$d"). $title only writes in the folder that has that name. Put the folder itself there and run it again. Nothing was changed."
+    yours "$d" || die "$(short "$d") has to be a folder of yours, and not open to everyone. Nothing was changed."
   done
 }
 # A copy of a file, or of a link, in the place of whatever has that name.
