@@ -113,7 +113,7 @@ if [[ $watch == y ]]; then place "$here/setup/crash-watch.conf" "$unit"; elif [[
 # ---- 6. turn it on
 { without "$lua"; echo "pcall(dofile, os.getenv(\"HOME\") .. \"/.config/omarchy/$name/start.lua\") -- $name"; } | write "$lua"
 echo "$watch" | put "$kept/watch"
-echo "0.1.4" | put "$kept/version"
+echo "0.1.5" | put "$kept/version"
 keep "$config/omarchy/shell.json"
 if running; then
   systemctl --user daemon-reload 2>/dev/null
